@@ -255,7 +255,8 @@ static void DeviceEquipmentLinkValidation()
     Assert(link.RelationshipType == "Controls", "Relationship type should update.");
 
     AssertThrows<ArgumentException>(() => link.UpdateRelationshipType(" "));
-    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(deviceId, deviceId, "Monitors"));
+    var sameIdentifierLink = new DeviceEquipmentLink(deviceId, deviceId, "Monitors");
+    Assert(sameIdentifierLink.DeviceId == sameIdentifierLink.EquipmentId, "Different entity types may have the same identifier.");
     AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, "Monitors"));
 }
 

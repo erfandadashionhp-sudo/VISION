@@ -30,11 +30,6 @@ public class DeviceEquipmentLink
             throw new ArgumentException("Equipment ID cannot be empty.", nameof(equipmentId));
         }
 
-        if (deviceId == equipmentId)
-        {
-            throw new ArgumentException("A device cannot link to equipment with the same identifier.");
-        }
-
         Id = id;
         DeviceId = deviceId;
         EquipmentId = equipmentId;

@@ -29,3 +29,11 @@ Application code dispatches or interprets events. Infrastructure is responsible 
 - **Historian:** time-series measurements such as current, voltage, temperature and frequency.
 - **Audit Log:** user/system configuration actions and changes, including actor, timestamp, operation, affected entity and relevant before/after values. Audit records must never contain passwords, encryption keys or other secrets.
 - **Device Events:** operational notifications reported by equipment or communication infrastructure, such as faults, alarms and communication loss.
+
+## Application Layer
+
+`VISION.Application` coordinates use cases through repository contracts and a Unit of Work; it references Domain only. It owns cross-entity checks that require repository context, including factory existence, parent/location factory consistency, Device-Equipment factory matching, duplicate relationship checks, and validating a destination location before a move.
+
+Repositories expose asynchronous operations and domain entities, not query providers or persistence-specific types. Repository writes are staged until `IUnitOfWork.SaveChangesAsync`; an Infrastructure implementation must commit the unit atomically. Duplicate-link pre-checks provide clear application errors, while Infrastructure must also enforce pair uniqueness to protect against concurrent requests.
+
+Application validation is performed before changing a Device or Equipment or staging a relationship, so rejected operations do not mutate domain state or stage writes. Location hierarchy and other references remain subject to these application-level checks; Domain retains only context-free invariants.
