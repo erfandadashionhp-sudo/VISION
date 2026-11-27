@@ -3,21 +3,32 @@ namespace VISION.Domain.Entities;
 public class DeviceEquipmentLink
 {
     public Guid Id { get; private set; }
+    public Guid FactoryId { get; private set; }
     public Guid DeviceId { get; private set; }
     public Guid EquipmentId { get; private set; }
     public string RelationshipType { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public DeviceEquipmentLink(Guid deviceId, Guid equipmentId, string relationshipType)
-        : this(Guid.NewGuid(), deviceId, equipmentId, relationshipType)
+    private DeviceEquipmentLink()
+    {
+        RelationshipType = string.Empty;
+    }
+
+    public DeviceEquipmentLink(Guid factoryId, Guid deviceId, Guid equipmentId, string relationshipType)
+        : this(Guid.NewGuid(), factoryId, deviceId, equipmentId, relationshipType)
     {
     }
 
-    public DeviceEquipmentLink(Guid id, Guid deviceId, Guid equipmentId, string relationshipType)
+    public DeviceEquipmentLink(Guid id, Guid factoryId, Guid deviceId, Guid equipmentId, string relationshipType)
     {
         if (id == Guid.Empty)
         {
             throw new ArgumentException("Device-equipment link ID cannot be empty.", nameof(id));
+        }
+
+        if (factoryId == Guid.Empty)
+        {
+            throw new ArgumentException("Factory ID cannot be empty.", nameof(factoryId));
         }
 
         if (deviceId == Guid.Empty)
@@ -31,6 +42,7 @@ public class DeviceEquipmentLink
         }
 
         Id = id;
+        FactoryId = factoryId;
         DeviceId = deviceId;
         EquipmentId = equipmentId;
         RelationshipType = RequireValue(relationshipType, nameof(relationshipType));

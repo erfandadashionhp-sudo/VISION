@@ -44,7 +44,7 @@ public sealed class DeviceEquipmentLinkService
             throw new DuplicateRelationshipException(deviceId, equipmentId);
         }
 
-        var link = new DeviceEquipmentLink(deviceId, equipmentId, relationshipType);
+        var link = new DeviceEquipmentLink(device.FactoryId, deviceId, equipmentId, relationshipType);
         await _links.AddAsync(link, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return link;

@@ -3,11 +3,13 @@ using VISION.Domain.Events;
 
 var tests = new (string Name, Action Run)[]
 {
+    ("customer identity and updates", CustomerIdentityAndUpdates),
     ("constructor validation", ConstructorValidation),
     ("empty guid rejection", EmptyGuidRejection),
     ("blank required strings", BlankRequiredStrings),
     ("successful factory update", SuccessfulFactoryUpdate),
     ("location self-parent prevention", LocationSelfParentPrevention),
+    ("location failed updates are atomic", LocationFailedUpdatesAreAtomic),
     ("device location change event", DeviceLocationChangeEvent),
     ("equipment location change event", EquipmentLocationChangeEvent),
     ("device failed updates are atomic", DeviceFailedUpdatesAreAtomic),
@@ -45,9 +47,14 @@ return 0;
 
 static void ConstructorValidation()
 {
+    var customerId = Guid.NewGuid();
+    var customer = new Customer(customerId, "Example Customer", "CUST-1");
+    Assert(customer.Id == customerId, "Customer should preserve its supplied ID.");
+
     var factoryId = Guid.NewGuid();
-    var factory = new Factory(factoryId, "Main Factory", "MF-1");
+    var factory = new Factory(factoryId, customerId, "Main Factory", "MF-1");
     Assert(factory.Id == factoryId, "Factory should preserve its supplied ID.");
+    Assert(factory.CustomerId == customerId, "Factory should retain its owning customer.");
     Assert(factory.CreatedAt == factory.UpdatedAt, "Initial timestamps should match.");
 
     var locationId = Guid.NewGuid();
@@ -56,9 +63,26 @@ static void ConstructorValidation()
     Assert(location.ParentLocationId is null, "A root location should have no parent.");
 }
 
+static void CustomerIdentityAndUpdates()
+{
+    var id = Guid.NewGuid();
+    var customer = new Customer(id, "Customer One", "CUST-1");
+    var createdAt = customer.CreatedAt;
+
+    customer.Update("Customer North", "CUST-N");
+
+    Assert(customer.Id == id, "Customer ID must not change.");
+    Assert(customer.CreatedAt == createdAt, "Customer CreatedAt must not change.");
+    Assert(customer.Name == "Customer North" && customer.Code == "CUST-N", "Customer details should update.");
+    Assert(customer.UpdatedAt >= createdAt, "Customer UpdatedAt should remain valid.");
+    AssertThrows<ArgumentException>(() => new Customer(Guid.Empty, "Customer", "C"));
+    AssertThrows<ArgumentException>(() => new Customer(" ", "C"));
+}
+
 static void EmptyGuidRejection()
 {
-    AssertThrows<ArgumentException>(() => new Factory(Guid.Empty, "Factory", "F"));
+    AssertThrows<ArgumentException>(() => new Factory(Guid.Empty, Guid.NewGuid(), "Factory", "F"));
+    AssertThrows<ArgumentException>(() => new Factory(Guid.NewGuid(), Guid.Empty, "Factory", "F"));
     AssertThrows<ArgumentException>(() => new Location(Guid.Empty, Guid.NewGuid(), null, "Location", "L"));
     AssertThrows<ArgumentException>(() => new Equipment(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), "Pump", "P"));
     AssertThrows<ArgumentException>(() => new Device(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), "VFD", "VFD-1"));
@@ -67,17 +91,17 @@ static void EmptyGuidRejection()
 
 static void BlankRequiredStrings()
 {
-    AssertThrows<ArgumentException>(() => new Factory(" ", "F"));
+    AssertThrows<ArgumentException>(() => new Factory(Guid.NewGuid(), " ", "F"));
     AssertThrows<ArgumentException>(() => new Location(Guid.NewGuid(), null, "", "L"));
     AssertThrows<ArgumentException>(() => new Equipment(Guid.NewGuid(), Guid.NewGuid(), " ", "P"));
     AssertThrows<ArgumentException>(() => new Device(Guid.NewGuid(), Guid.NewGuid(), "VFD", " "));
-    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), Guid.NewGuid(), " "));
+    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), " "));
 }
 
 static void SuccessfulFactoryUpdate()
 {
     var id = Guid.NewGuid();
-    var factory = new Factory(id, "Main Factory", "MF-1");
+    var factory = new Factory(id, Guid.NewGuid(), "Main Factory", "MF-1");
     var createdAt = factory.CreatedAt;
 
     factory.Update("North Factory", "NF-1");
@@ -94,6 +118,30 @@ static void LocationSelfParentPrevention()
     var location = new Location(Guid.NewGuid(), null, "Workshop", "SHOP");
     AssertThrows<InvalidOperationException>(() => location.Update("Workshop", "SHOP", location.Id));
     Assert(location.ParentLocationId is null, "Failed update must not change the parent.");
+}
+
+static void LocationFailedUpdatesAreAtomic()
+{
+    var location = new Location(
+        Guid.NewGuid(),
+        Guid.NewGuid(),
+        Guid.NewGuid(),
+        "Workshop",
+        "SHOP");
+    var newParentLocationId = Guid.NewGuid();
+
+    AssertLocationUpdateIsAtomic<ArgumentException>(
+        location,
+        () => location.Update("Renamed Workshop", " ", newParentLocationId));
+    AssertLocationUpdateIsAtomic<ArgumentException>(
+        location,
+        () => location.Update(" ", "NEW", newParentLocationId));
+    AssertLocationUpdateIsAtomic<ArgumentException>(
+        location,
+        () => location.Update("Renamed Workshop", "NEW", Guid.Empty));
+    AssertLocationUpdateIsAtomic<InvalidOperationException>(
+        location,
+        () => location.Update("Renamed Workshop", "NEW", location.Id));
 }
 
 static void DeviceLocationChangeEvent()
@@ -210,6 +258,28 @@ static void AssertEquipmentUpdateIsAtomic(Equipment equipment, Action update)
     Assert(equipment.DomainEvents.SequenceEqual(events), "Failed update must preserve Equipment domain events.");
 }
 
+static void AssertLocationUpdateIsAtomic<TException>(Location location, Action update)
+    where TException : Exception
+{
+    var id = location.Id;
+    var factoryId = location.FactoryId;
+    var parentLocationId = location.ParentLocationId;
+    var name = location.Name;
+    var code = location.Code;
+    var createdAt = location.CreatedAt;
+    var updatedAt = location.UpdatedAt;
+
+    AssertThrows<TException>(update);
+
+    Assert(location.Id == id, "Failed update must preserve Location ID.");
+    Assert(location.FactoryId == factoryId, "Failed update must preserve Location FactoryId.");
+    Assert(location.ParentLocationId == parentLocationId, "Failed update must preserve Location parent.");
+    Assert(location.Name == name, "Failed update must preserve Location name.");
+    Assert(location.Code == code, "Failed update must preserve Location code.");
+    Assert(location.CreatedAt == createdAt, "Failed update must preserve Location CreatedAt.");
+    Assert(location.UpdatedAt == updatedAt, "Failed update must preserve Location UpdatedAt.");
+}
+
 static void SameLocationUpdatesDoNotRaiseEvents()
 {
     var locationId = Guid.NewGuid();
@@ -248,16 +318,19 @@ static void DeviceEquipmentLinkValidation()
     var deviceId = Guid.NewGuid();
     var equipmentId = Guid.NewGuid();
     var linkId = Guid.NewGuid();
-    var link = new DeviceEquipmentLink(linkId, deviceId, equipmentId, "Monitors");
+    var factoryId = Guid.NewGuid();
+    var link = new DeviceEquipmentLink(linkId, factoryId, deviceId, equipmentId, "Monitors");
 
     Assert(link.Id == linkId, "Link ID should be preserved.");
+    Assert(link.FactoryId == factoryId, "Link should retain its factory for persistence integrity.");
     link.UpdateRelationshipType("Controls");
     Assert(link.RelationshipType == "Controls", "Relationship type should update.");
 
     AssertThrows<ArgumentException>(() => link.UpdateRelationshipType(" "));
-    var sameIdentifierLink = new DeviceEquipmentLink(deviceId, deviceId, "Monitors");
+    var sameIdentifierLink = new DeviceEquipmentLink(factoryId, deviceId, deviceId, "Monitors");
     Assert(sameIdentifierLink.DeviceId == sameIdentifierLink.EquipmentId, "Different entity types may have the same identifier.");
-    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, "Monitors"));
+    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), factoryId, Guid.NewGuid(), Guid.Empty, "Monitors"));
+    AssertThrows<ArgumentException>(() => new DeviceEquipmentLink(Guid.NewGuid(), Guid.Empty, deviceId, equipmentId, "Monitors"));
 }
 
 static T AssertSingle<T>(IReadOnlyCollection<IDomainEvent> events) where T : class, IDomainEvent

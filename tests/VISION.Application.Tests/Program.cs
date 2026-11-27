@@ -5,6 +5,7 @@ using VISION.Domain.Events;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("customer creation and factory ownership isolation", CustomerCreationAndFactoryOwnershipIsolation),
     ("factory and location creation and retrieval", FactoryAndLocationCreation),
     ("location reference validation", LocationReferenceValidation),
     ("device and equipment creation validation", DeviceAndEquipmentCreationValidation),
@@ -45,7 +46,7 @@ return 0;
 static async Task FactoryAndLocationCreation()
 {
     var fixture = new Fixture();
-    var factory = await fixture.Factories.CreateAsync("Plant", "PLANT-1");
+    var factory = await fixture.CreateFactoryAsync("Plant", "PLANT-1");
     var root = await fixture.Locations.CreateAsync(factory.Id, null, "Building", "BLDG");
     var child = await fixture.Locations.CreateAsync(factory.Id, root.Id, "Line 1", "LINE-1");
 
@@ -54,11 +55,33 @@ static async Task FactoryAndLocationCreation()
     Assert(fixture.UnitOfWork.SaveCount == 3, "Each successful create should commit once.");
 }
 
+static async Task CustomerCreationAndFactoryOwnershipIsolation()
+{
+    var fixture = new Fixture();
+    var factoryA = await fixture.CreateFactoryAsync("Plant A", "SHARED");
+    var customerB = await fixture.Customers.CreateAsync("Customer B", "CUSTOMER-B");
+    var factoryB = await fixture.Factories.CreateAsync(customerB.Id, "Plant B", "SHARED");
+
+    Assert((await fixture.Customers.GetByIdAsync(customerB.Id)).Id == customerB.Id, "Created customer should be retrievable.");
+    Assert(factoryA.CustomerId == fixture.CustomerId, "The default factory should retain its customer owner.");
+    Assert(factoryB.CustomerId == customerB.Id, "The second factory should retain its customer owner.");
+    Assert((await fixture.Factories.GetByCustomerIdAsync(fixture.CustomerId)).Select(factory => factory.Id).SequenceEqual([factoryA.Id]),
+        "Customer-scoped factory retrieval must not expose another customer's factory.");
+    Assert((await fixture.Factories.GetByCustomerIdAsync(customerB.Id)).Select(factory => factory.Id).SequenceEqual([factoryB.Id]),
+        "Customer-scoped factory retrieval should return its own factory.");
+
+    var saveCount = fixture.UnitOfWork.SaveCount;
+    await AssertThrowsAsync<EntityNotFoundException>(() =>
+        fixture.Factories.CreateAsync(Guid.NewGuid(), "Orphan factory", "ORPHAN"));
+    Assert(fixture.FactoriesRepository.Items.Count == 2, "Factories cannot be created without an existing customer.");
+    Assert(fixture.UnitOfWork.SaveCount == saveCount, "Invalid customer ownership must not commit.");
+}
+
 static async Task LocationReferenceValidation()
 {
     var fixture = new Fixture();
-    var factoryA = await fixture.Factories.CreateAsync("Plant A", "A");
-    var factoryB = await fixture.Factories.CreateAsync("Plant B", "B");
+    var factoryA = await fixture.CreateFactoryAsync("Plant A", "A");
+    var factoryB = await fixture.CreateFactoryAsync("Plant B", "B");
     var parent = await fixture.Locations.CreateAsync(factoryA.Id, null, "Building", "BLDG");
     var saveCount = fixture.UnitOfWork.SaveCount;
 
@@ -76,8 +99,8 @@ static async Task LocationReferenceValidation()
 static async Task DeviceAndEquipmentCreationValidation()
 {
     var fixture = new Fixture();
-    var factoryA = await fixture.Factories.CreateAsync("Plant A", "A");
-    var factoryB = await fixture.Factories.CreateAsync("Plant B", "B");
+    var factoryA = await fixture.CreateFactoryAsync("Plant A", "A");
+    var factoryB = await fixture.CreateFactoryAsync("Plant B", "B");
     var locationA = await fixture.Locations.CreateAsync(factoryA.Id, null, "Area A", "AREA-A");
     var locationB = await fixture.Locations.CreateAsync(factoryB.Id, null, "Area B", "AREA-B");
 
@@ -102,7 +125,7 @@ static async Task DeviceAndEquipmentCreationValidation()
 static async Task DeviceAndEquipmentUpdates()
 {
     var fixture = new Fixture();
-    var factory = await fixture.Factories.CreateAsync("Plant", "P");
+    var factory = await fixture.CreateFactoryAsync("Plant", "P");
     var location = await fixture.Locations.CreateAsync(factory.Id, null, "Area", "AREA");
     var device = await fixture.Devices.CreateAsync(factory.Id, location.Id, "Drive", "DRV-1");
     var equipment = await fixture.Equipment.CreateAsync(factory.Id, location.Id, "Pump", "PMP-1");
@@ -117,7 +140,7 @@ static async Task DeviceAndEquipmentUpdates()
 static async Task RelationshipCreationAndDuplicates()
 {
     var fixture = new Fixture();
-    var factory = await fixture.Factories.CreateAsync("Plant", "P");
+    var factory = await fixture.CreateFactoryAsync("Plant", "P");
     var location = await fixture.Locations.CreateAsync(factory.Id, null, "Area", "AREA");
     var device = await fixture.Devices.CreateAsync(factory.Id, location.Id, "Drive", "DRV-1");
     var equipment = await fixture.Equipment.CreateAsync(factory.Id, location.Id, "Pump", "PMP-1");
@@ -137,8 +160,8 @@ static async Task RelationshipCreationAndDuplicates()
 static async Task RelationshipFactoryConsistency()
 {
     var fixture = new Fixture();
-    var factoryA = await fixture.Factories.CreateAsync("Plant A", "A");
-    var factoryB = await fixture.Factories.CreateAsync("Plant B", "B");
+    var factoryA = await fixture.CreateFactoryAsync("Plant A", "A");
+    var factoryB = await fixture.CreateFactoryAsync("Plant B", "B");
     var locationA = await fixture.Locations.CreateAsync(factoryA.Id, null, "Area A", "AREA-A");
     var locationB = await fixture.Locations.CreateAsync(factoryB.Id, null, "Area B", "AREA-B");
     var deviceA = await fixture.Devices.CreateAsync(factoryA.Id, locationA.Id, "Drive A", "DRV-A");
@@ -176,8 +199,8 @@ static async Task SameIdentifierAcrossEntityTypesIsAllowed()
 static async Task InvalidMovesPreserveState()
 {
     var fixture = new Fixture();
-    var factoryA = await fixture.Factories.CreateAsync("Plant A", "A");
-    var factoryB = await fixture.Factories.CreateAsync("Plant B", "B");
+    var factoryA = await fixture.CreateFactoryAsync("Plant A", "A");
+    var factoryB = await fixture.CreateFactoryAsync("Plant B", "B");
     var locationA = await fixture.Locations.CreateAsync(factoryA.Id, null, "Area A", "AREA-A");
     var locationB = await fixture.Locations.CreateAsync(factoryB.Id, null, "Area B", "AREA-B");
     var device = await fixture.Devices.CreateAsync(factoryA.Id, locationA.Id, "Drive", "DRV-1");
@@ -200,7 +223,7 @@ static async Task InvalidMovesPreserveState()
 static async Task ValidMovesRaiseEvents()
 {
     var fixture = new Fixture();
-    var factory = await fixture.Factories.CreateAsync("Plant", "P");
+    var factory = await fixture.CreateFactoryAsync("Plant", "P");
     var originalLocation = await fixture.Locations.CreateAsync(factory.Id, null, "Area A", "AREA-A");
     var destination = await fixture.Locations.CreateAsync(factory.Id, null, "Area B", "AREA-B");
     var device = await fixture.Devices.CreateAsync(factory.Id, originalLocation.Id, "Drive", "DRV-1");
@@ -243,6 +266,8 @@ static void Assert(bool condition, string message)
 
 sealed class Fixture
 {
+    public Guid CustomerId { get; } = Guid.NewGuid();
+    public FakeCustomerRepository CustomersRepository { get; } = new();
     public FakeFactoryRepository FactoriesRepository { get; } = new();
     public FakeLocationRepository LocationsRepository { get; } = new();
     public FakeEquipmentRepository EquipmentRepository { get; } = new();
@@ -250,11 +275,41 @@ sealed class Fixture
     public FakeDeviceEquipmentLinkRepository LinksRepository { get; } = new();
     public FakeUnitOfWork UnitOfWork { get; } = new();
 
-    public FactoryService Factories => new(FactoriesRepository, UnitOfWork);
+    public Fixture()
+    {
+        CustomersRepository.Items.Add(CustomerId, new Customer(CustomerId, "Default Customer", "DEFAULT"));
+    }
+
+    public CustomerService Customers => new(CustomersRepository, UnitOfWork);
+    public FactoryService Factories => new(CustomersRepository, FactoriesRepository, UnitOfWork);
     public LocationService Locations => new(FactoriesRepository, LocationsRepository, UnitOfWork);
     public EquipmentService Equipment => new(FactoriesRepository, LocationsRepository, EquipmentRepository, UnitOfWork);
     public DeviceService Devices => new(FactoriesRepository, LocationsRepository, DevicesRepository, UnitOfWork);
     public DeviceEquipmentLinkService Links => new(DevicesRepository, EquipmentRepository, LinksRepository, UnitOfWork);
+
+    public Task<Factory> CreateFactoryAsync(string name, string code)
+    {
+        return Factories.CreateAsync(CustomerId, name, code);
+    }
+}
+
+sealed class FakeCustomerRepository : VISION.Application.Abstractions.Persistence.ICustomerRepository
+{
+    public Dictionary<Guid, Customer> Items { get; } = new();
+
+    public Task AddAsync(Customer customer, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(customer.Id, customer);
+        return Task.CompletedTask;
+    }
+
+    public Task<Customer?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var customer);
+        return Task.FromResult(customer);
+    }
 }
 
 sealed class FakeUnitOfWork : VISION.Application.Abstractions.Persistence.IUnitOfWork
@@ -285,6 +340,13 @@ sealed class FakeFactoryRepository : VISION.Application.Abstractions.Persistence
         cancellationToken.ThrowIfCancellationRequested();
         Items.TryGetValue(id, out var factory);
         return Task.FromResult(factory);
+    }
+
+    public Task<IReadOnlyList<Factory>> GetByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<Factory>>(
+            Items.Values.Where(factory => factory.CustomerId == customerId).ToArray());
     }
 }
 

@@ -16,6 +16,12 @@ public class Device
     private readonly List<IDomainEvent> _domainEvents = new();
     public ReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
 
+    private Device()
+    {
+        Name = string.Empty;
+        Identifier = string.Empty;
+    }
+
     public Device(Guid factoryId, Guid locationId, string name, string identifier, string? description = null)
         : this(Guid.NewGuid(), factoryId, locationId, name, identifier, description)
     {

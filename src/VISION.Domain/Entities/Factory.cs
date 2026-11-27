@@ -3,24 +3,37 @@ namespace VISION.Domain.Entities;
 public class Factory
 {
     public Guid Id { get; private set; }
+    public Guid CustomerId { get; private set; }
     public string Name { get; private set; }
     public string Code { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public Factory(string name, string code)
-        : this(Guid.NewGuid(), name, code)
+    private Factory()
+    {
+        Name = string.Empty;
+        Code = string.Empty;
+    }
+
+    public Factory(Guid customerId, string name, string code)
+        : this(Guid.NewGuid(), customerId, name, code)
     {
     }
 
-    public Factory(Guid id, string name, string code)
+    public Factory(Guid id, Guid customerId, string name, string code)
     {
         if (id == Guid.Empty)
         {
             throw new ArgumentException("Factory ID cannot be empty.", nameof(id));
         }
 
+        if (customerId == Guid.Empty)
+        {
+            throw new ArgumentException("Customer ID cannot be empty.", nameof(customerId));
+        }
+
         Id = id;
+        CustomerId = customerId;
         Name = RequireValue(name, nameof(name));
         Code = RequireValue(code, nameof(code));
         CreatedAt = DateTimeOffset.UtcNow;

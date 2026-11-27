@@ -10,6 +10,12 @@ public class Location
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    private Location()
+    {
+        Name = string.Empty;
+        Code = string.Empty;
+    }
+
     public Location(Guid factoryId, Guid? parentLocationId, string name, string code)
         : this(Guid.NewGuid(), factoryId, parentLocationId, name, code)
     {
@@ -53,8 +59,11 @@ public class Location
             throw new InvalidOperationException("A location cannot be its own parent.");
         }
 
-        Name = RequireValue(name, nameof(name));
-        Code = RequireValue(code, nameof(code));
+        var updatedName = RequireValue(name, nameof(name));
+        var updatedCode = RequireValue(code, nameof(code));
+
+        Name = updatedName;
+        Code = updatedCode;
         ParentLocationId = parentLocationId;
         Touch();
     }
