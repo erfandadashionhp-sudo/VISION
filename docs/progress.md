@@ -1,74 +1,58 @@
 # VISION — وضعیت پیشرفت
 
-این سند وضعیت عملیاتی پروژه را برای ادامهٔ کار ثبت می‌کند. جزئیات ساختار و مرزهای معماری در [project-context.md](project-context.md) و [architecture.md](architecture.md) است.
+این سند وضعیت عملیاتی پروژه را برای ادامهٔ کار ثبت می‌کند. جزئیات معماری در [architecture.md](architecture.md) و شرح لایه‌ها/محدودیت‌ها در [project-context.md](project-context.md) است.
 
 ## وضعیت Git
 
-- **Branch:** `master`
-- **HEAD:** `85bcde81725996d69a330ffaa68dcbce3ef34cc7`
-- **پیام:** `Add customer ownership and PostgreSQL persistence`
-- **Remote:** طبق تأیید مالک، `origin/master` تا همین commit push شده بود.
-- **آخرین بررسی قبل از این مستندسازی:** 2026-11-28؛ `master...origin/master` و working tree clean بود.
-- **وضعیت فعلی این کار:** دو فایل مستندات جدید (`docs/project-context.md` و `docs/progress.md`) به‌صورت تغییر محلی و commit‌نشده ایجاد شده‌اند. هیچ فایل دیگری نباید در این کار تغییر کند.
+آخرین بررسی: **2026-11-28**
 
-## milestoneها
+- Branch: `master` (`master...origin/master`)
+- HEAD: `31690174d37aedbe9d2a52e4d0413c643d0977c9`
+- `origin/master` در همان commit قرار دارد؛ commit یا push در این کار انجام نشده است.
+- پیش از به‌روزرسانی مستندات، working tree شامل دو harness تست تغییرکرده و ۳۰ فایل جدید Domain/Application برای کاتالوگ بود.
+- وضعیت پس از این به‌روزرسانی: شش فایل tracked تغییرکرده‌اند (چهار سند بالا و دو harness تست) و ۳۰ فایل جدید Domain/Application همچنان untracked هستند. تغییرات پیشین حفظ شده‌اند.
 
-### تکمیل‌شده
+## آخرین milestone
 
-- ایجاد Solution و پایهٔ Frontend — `96a885f`
-- هستهٔ Domain — `3996468`
-- پایهٔ Application — `73b2733`
-- بازطراحی ناوبری و layout فرانت‌اند — `deccd40`
-- Customer ownership و PostgreSQL persistence — `85bcde8`
-- Migration اولیهٔ EF Core و تست‌های PostgreSQL Integration
-- اصلاح atomicity در اعتبارسنجی `Location.Update` و regression test
+Foundation کاتالوگ Drive در Domain و Application پیاده‌سازی شده و harnessهای مرتبط اجرا شده‌اند؛ این تغییرات هنوز محلی و commit‌نشده‌اند. این milestone شامل persistence نیست.
 
-این فهرست وضعیت تکمیل‌شدهٔ تأییدشدهٔ پروژه را نشان می‌دهد؛ برای جزئیات پیاده‌سازی و مرزهای لایه‌ها به [project-context.md](project-context.md) مراجعه کنید.
+### Milestoneهای تکمیل‌شده
 
-### آخرین نتایج تست تأییدشده
+- راه‌اندازی Solution و Frontend اولیه.
+- هستهٔ Domain و Application.
+- بازطراحی ناوبری/layout فرانت‌اند.
+- Customer ownership و persistence اولیهٔ PostgreSQL، migration اولیه و تست‌های یکپارچگی.
+- اصلاح atomicity در اعتبارسنجی `Location.Update`.
+- foundation کاتالوگ Manufacturer، DriveModel، DriveProfile، ParameterDefinition، association و RegisterMapping در Domain/Application؛ lifecycle، provenance، hardware evidence و firmware compatibility دقیق.
 
-مالک پروژه تأیید کرده که executableهای تست واقعاً اجرا شده‌اند:
+### نتایج تست واقعاً اجراشده
 
-| مجموعه | نتیجه |
-|---|---:|
-| Domain | ۱۴ موفق |
-| Application | ۱۰ موفق |
-| PostgreSQL Integration | ۷ موفق |
+| مجموعه | نتیجه | زمینه |
+|---|---:|---|
+| Domain executable harness | ۲۱ موفق | اجرای واقعی در کار پیاده‌سازی اخیر، 2026-11-28 |
+| Application executable harness | ۱۴ موفق | اجرای واقعی در کار پیاده‌سازی اخیر، 2026-11-28 |
+| PostgreSQL Integration | ۷ موفق | نتیجهٔ تأییدشدهٔ قبلی مالک؛ پیش از تغییر کاتالوگ و بدون اجرای مجدد در این کار |
 
-این‌ها **آخرین نتایج گزارش‌شده توسط مالک** هستند و نتیجهٔ اجرای این مستندسازی نیستند. تاریخ دقیق اجرای آن‌ها در تأیید مالک مشخص نشده است. در این کار تست، build یا migration اجرا نشده است.
+در کار مستندسازی فعلی build، test یا migration اجرا نشده است؛ نتایج Domain/Application بالا از خروجی واقعی اجرای پیشین‌اند. تست Integration قدیمی‌تر است و صحت persistence کاتالوگ را اثبات نمی‌کند.
 
-## milestone جاری
+## وضعیت جاری و محدودیت‌ها
 
-**بازبینی خواندنی طراحی Drive Model / Parameter Catalog / Protocol Register Mapping / Acquisition Policy.**
+- کد کاتالوگ در working tree است، نه commit؛ repository interfaces در Application وجود دارند اما Infrastructure implementation ندارند.
+- `VisionDbContext`، schema PostgreSQL و migration اولیه فقط Customer/Factory/Location/Equipment/Device/DeviceEquipmentLink را نگه می‌دارند؛ persistence کاتالوگ انجام نشده است.
+- سرویس‌های API کسب‌وکاری، authentication/authorization، Acquisition Policy، Collector صنعتی، ارتباط واقعی Modbus، Historian و ذخیرهٔ Measurement پیاده نشده‌اند.
+- هیچ register map واقعی یا دادهٔ فنی حدسی نباید افزوده شود؛ datasheet سازنده منبع اصلی است و اعتبارسنجی سخت‌افزاری بعدی باید روی یک یا دو Drive و شبکه‌های متفاوت انجام شود.
+- محدودیت‌ها و تصمیم‌های فعلی در [project-context.md](project-context.md) و [architecture.md](architecture.md) شرح داده شده‌اند.
 
-هیچ پیاده‌سازی تا پایان بازبینی و تأیید طراحی انجام نشود. این بازبینی، طراحی کاتالوگ پارامتر را مسدود به احراز هویت نمی‌کند؛ اما احراز هویت و مجوزدهی باید پیش از ارائهٔ APIهای محافظت‌شدهٔ Customer/Factory پیاده شود.
+## milestone جاری و قدم بعدی دقیق
 
-## اقدام بعدی دقیق
+**جاری:** بازبینی مالک روی foundation محلی و commit‌نشدهٔ Drive Model/Parameter Catalog و تأیید مستندات همگام‌شده.
 
-یک design review فقط‌خواندنی انجام بده و خروجی‌ای ارائه کن که:
+**قدم بعدی:** پس از تأیید مالک، ابتدا design review جداگانه برای persistence کاتالوگ (جداول، روابط، uniqueness constraints، repository loading برای aggregate و migration) انجام شود؛ تا آن زمان Infrastructure، schema و migration کاتالوگ را پیاده‌سازی نکنید.
 
-1. مسئولیت و مرز هر مفهوم را جدا کند: مدل/پروفایل Drive، تعریف پارامتر، نگاشت رجیستر پروتکل، Acquisition Policy، Collector و Historian؛
-2. مشخص کند کدام داده‌ها reusable در سطح مدل‌اند و کدام تنظیمات به Device فیزیکی یا policy مربوط می‌شوند؛
-3. وابستگی‌ها، گزینه‌های طراحی، پرسش‌های باز و trade-offها را فهرست کند؛
-4. راهبرد datasheet-first و اعتبارسنجی بعدی روی یک یا دو drive واقعی و شبکه‌های متفاوت را در نظر بگیرد؛
-5. read-only بودن دریافت و عدم فرض register map بین مدل‌های مختلف را حفظ کند؛
-6. در پایان منتظر تأیید مالک بماند و هیچ کد، migration یا فایل پروژه‌ای را تغییر ندهد.
+## روش ادامه
 
-## موارد deferred
-
-- Modbus واقعی، driverها و polling در Collector؛
-- Historian و ذخیره‌سازی Measurement؛
-- cloud، central identity، licensing، synchronization و fleet management؛
-- احراز هویت/مجوزدهی تا پیش از مرحلهٔ APIهای محافظت‌شده؛
-- APIهای کسب‌وکاری و اتصال Frontend به backend؛
-- کنترل تجهیزات یا هرگونه نوشتن پارامتر/رجیستر؛
-- deployment تولیدی، backup/restore و hardening نهایی.
-
-## روش ادامه در نشست بعدی
-
-- [ ] `git status --short --branch` و `git rev-parse HEAD` را بررسی کن؛ فایل‌های همین مستندسازی را حفظ کن.
-- [ ] [project-context.md](project-context.md) و [architecture.md](architecture.md) را بخوان.
-- [ ] فقط شواهد لازم برای design review را از Domain، Application و تست‌های جاری بخوان.
-- [ ] واقعیت موجود را از پیشنهاد طراحی و تصمیم نیازمند تأیید تفکیک کن.
-- [ ] بازبینی را بدون تغییر فایل‌ها خاتمه بده؛ تا تأیید مالک implementation نکن.
-- [ ] هیچ نتیجهٔ تست/build را بدون اجرای واقعی و خروجی قابل مشاهده گزارش نکن.
+- [ ] چهار سند راهنما را بخوان و با `git status --short --branch` و `git rev-parse HEAD` وضعیت را دوباره بررسی کن.
+- [ ] تمام تغییرات محلی Domain/Application و تست‌های کاتالوگ را حفظ کن؛ commit یا تغییرات کاربر را بازنویسی نکن.
+- [ ] ابتدا از مالک تأیید review و scope بگیر؛ persistence را با تصمیم‌های حدسی شروع نکن.
+- [ ] در هر تغییر معنادار، مستندات مرتبط را همان زمان به‌روز کن و فقط تست‌هایی را ثبت کن که واقعاً اجرا شده‌اند.
+- [ ] هیچ قابلیت برنامه‌ریزی‌شده‌ای را تکمیل‌شده معرفی نکن؛ به‌خصوص persistence کاتالوگ، Modbus، Collector و Historian.

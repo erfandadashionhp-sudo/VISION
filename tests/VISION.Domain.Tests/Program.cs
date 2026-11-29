@@ -1,5 +1,7 @@
 using VISION.Domain.Entities;
+using VISION.Domain.Enums;
 using VISION.Domain.Events;
+using VISION.Domain.ValueObjects;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -10,6 +12,13 @@ var tests = new (string Name, Action Run)[]
     ("successful factory update", SuccessfulFactoryUpdate),
     ("location self-parent prevention", LocationSelfParentPrevention),
     ("location failed updates are atomic", LocationFailedUpdatesAreAtomic),
+    ("manufacturer and drive model validation", ManufacturerAndDriveModelValidation),
+    ("parameter definition types and validation", ParameterDefinitionTypesAndValidation),
+    ("drive profile lifecycle restrictions", DriveProfileLifecycleRestrictions),
+    ("drive profile release readiness and immutability", DriveProfileReleaseReadinessAndImmutability),
+    ("profile parameter model metadata", ProfileParameterModelMetadata),
+    ("register mapping validation and lifecycle", RegisterMappingValidationAndLifecycle),
+    ("firmware compatibility fails closed", FirmwareCompatibilityFailsClosed),
     ("device location change event", DeviceLocationChangeEvent),
     ("equipment location change event", EquipmentLocationChangeEvent),
     ("device failed updates are atomic", DeviceFailedUpdatesAreAtomic),
@@ -142,6 +151,559 @@ static void LocationFailedUpdatesAreAtomic()
     AssertLocationUpdateIsAtomic<InvalidOperationException>(
         location,
         () => location.Update("Renamed Workshop", "NEW", location.Id));
+}
+
+static void ManufacturerAndDriveModelValidation()
+{
+    var manufacturer = new Manufacturer(" ACME ", "Acme Drives");
+    Assert(manufacturer.Code == "ACME", "Manufacturer codes should be trimmed.");
+    Assert(new Manufacturer("acme", "Lowercase Acme").Code == "acme",
+        "Manufacturer codes should remain case-sensitive.");
+    var createdAt = manufacturer.CreatedAt;
+    manufacturer.Update("ACME-POWER", "Acme Power");
+
+    Assert(manufacturer.Code == "ACME-POWER" && manufacturer.Name == "Acme Power", "Manufacturer details should update.");
+    Assert(manufacturer.CreatedAt == createdAt && manufacturer.UpdatedAt >= createdAt, "Manufacturer timestamps should be preserved and updated.");
+    AssertThrows<ArgumentException>(() => manufacturer.Update("CHANGED", " "));
+    Assert(manufacturer.Code == "ACME-POWER" && manufacturer.Name == "Acme Power", "Invalid manufacturer update must be atomic.");
+    AssertThrows<ArgumentException>(() => new Manufacturer(Guid.Empty, "ACME", "Acme"));
+
+    var model = new DriveModel(manufacturer.Id, " AX-100 ", "AX Series 100");
+    Assert(model.Code == "AX-100", "Drive model codes should be trimmed.");
+    Assert(model.ManufacturerId == manufacturer.Id, "Drive model should retain its manufacturer.");
+    model.Update("AX-110", "AX Series 110");
+    Assert(model.Code == "AX-110" && model.Name == "AX Series 110", "Drive model details should update.");
+    AssertThrows<ArgumentException>(() => new DriveModel(Guid.Empty, "AX-100", "AX Series"));
+    AssertThrows<ArgumentException>(() => new DriveModel(Guid.Empty, manufacturer.Id, "AX-100", "AX Series"));
+    AssertThrows<ArgumentException>(() => new DriveModel(manufacturer.Id, " ", "AX Series"));
+}
+
+static void ParameterDefinitionTypesAndValidation()
+{
+    var decimalParameter = new ParameterDefinition(
+        " output.frequency ",
+        "Output frequency",
+        ParameterDataType.Decimal,
+        "Hz",
+        "Drive output frequency");
+    Assert(decimalParameter.EngineeringUnit == "Hz", "Numeric parameter should retain its engineering unit.");
+    Assert(decimalParameter.Key == "output.frequency", "Parameter keys should be trimmed.");
+
+    var enumParameter = new ParameterDefinition(
+        "drive.state",
+        "Drive state",
+        ParameterDataType.Enumeration,
+        enumerationOptions:
+        [
+            new ParameterEnumOption("running", "Running"),
+            new ParameterEnumOption("stopped", "Stopped")
+        ]);
+    Assert(enumParameter.EnumerationOptions.Count == 2, "Enumeration parameter should retain its semantic options.");
+    AssertThrows<ArgumentException>(() =>
+        new ParameterDefinition("drive.state", "State", ParameterDataType.Enumeration));
+    AssertThrows<ArgumentException>(() =>
+        new ParameterDefinition(
+            "drive.state",
+            "State",
+            ParameterDataType.Enumeration,
+            enumerationOptions:
+            [
+                new ParameterEnumOption("same", "First"),
+                new ParameterEnumOption("same", "Duplicate")
+            ]));
+    AssertThrows<ArgumentException>(() =>
+        new ParameterDefinition("drive.enabled", "Enabled", ParameterDataType.Boolean, "V"));
+    AssertThrows<ArgumentException>(() =>
+        new ParameterDefinition(
+            "drive.enabled",
+            "Enabled",
+            ParameterDataType.Boolean,
+            enumerationOptions: [new ParameterEnumOption("on", "On")]));
+    AssertThrows<ArgumentException>(() =>
+        new ParameterDefinition(
+            "drive.state",
+            "State",
+            ParameterDataType.Enumeration,
+            enumerationOptions: [null!]));
+}
+
+static void DriveProfileLifecycleRestrictions()
+{
+    var modelId = Guid.NewGuid();
+    var profile = new DriveProfile(modelId, " 1.0 ");
+    var version = profile.Version;
+    var datasheet = new DatasheetProvenance("DOC-100", "Rev B", "Page 42");
+
+    Assert(profile.Version == "1.0", "Profile versions should be trimmed.");
+    Assert(profile.Status == DriveProfileStatus.Draft && profile.IsEditable, "New profiles should be editable drafts.");
+    var definition = new ParameterDefinition("output.frequency", "Output frequency", ParameterDataType.Decimal, "Hz");
+    var association = profile.AddParameter(definition);
+    var mapping = profile.AddRegisterMapping(
+        association.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1),
+        new FirmwareCompatibility(["1.2.0"]));
+    profile.MarkRegisterMappingDocumented(mapping.Id, datasheet);
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkRegisterMappingHardwareVerified(
+            mapping.Id,
+            new HardwareValidationEvidence(Guid.NewGuid(), "1.2.0", "Ethernet", DateTimeOffset.UtcNow)));
+    Assert(mapping.Status == RegisterMappingStatus.Documented,
+        "Evidence for another DriveModel must not verify a mapping.");
+    profile.MarkRegisterMappingHardwareVerified(
+        mapping.Id,
+        new HardwareValidationEvidence(modelId, "1.2.0", "Ethernet", DateTimeOffset.UtcNow));
+
+    profile.SubmitForReview();
+    Assert(profile.Status == DriveProfileStatus.Review && !profile.IsEditable, "Review profiles should be locked for content edits.");
+    AssertThrows<InvalidOperationException>(() => profile.SubmitForReview());
+    profile.MarkDocumented(datasheet);
+    Assert(profile.Status == DriveProfileStatus.Documented, "Reviewed profile should become documented.");
+    Assert(profile.DocumentationProvenance == datasheet, "Profile should preserve documentation provenance.");
+    AssertThrows<InvalidOperationException>(() => profile.EnsureEditable());
+    AssertThrows<InvalidOperationException>(() => profile.ReturnToDraft());
+
+    var evidence = new HardwareValidationEvidence(modelId, "1.2.0", "Ethernet", DateTimeOffset.UtcNow);
+    profile.MarkHardwareValidated(evidence);
+    Assert(profile.Status == DriveProfileStatus.HardwareValidated, "Hardware validation should be an explicit lifecycle transition.");
+    Assert(profile.ValidationEvidence == evidence, "Profile should retain hardware validation evidence.");
+    profile.Deprecate();
+    profile.Retire();
+    Assert(profile.Status == DriveProfileStatus.Retired, "Deprecated profiles may be retired.");
+    Assert(profile.Version == version, "Profile version must remain immutable.");
+    AssertThrows<InvalidOperationException>(() => profile.Deprecate());
+    AssertThrows<ArgumentException>(() => new DriveProfile(Guid.NewGuid(), " "));
+    AssertThrows<ArgumentException>(() =>
+        new HardwareValidationEvidence(Guid.Empty, "1.2.0", "Ethernet", DateTimeOffset.UtcNow));
+}
+
+static void DriveProfileReleaseReadinessAndImmutability()
+{
+    var modelId = Guid.NewGuid();
+    var provenance = new DatasheetProvenance("DOC-100", "Rev B", "Page 42");
+    var profileWithoutParameters = new DriveProfile(modelId, "1.0");
+    profileWithoutParameters.SubmitForReview();
+    AssertThrows<InvalidOperationException>(() => profileWithoutParameters.MarkDocumented(provenance));
+    Assert(profileWithoutParameters.Status == DriveProfileStatus.Review,
+        "A profile with no parameter associations must not be documented.");
+
+    var profile = new DriveProfile(modelId, "2.0");
+    var parameter = new ParameterDefinition("motor.speed", "Motor speed", ParameterDataType.Integer, "rpm");
+    var association = profile.AddParameter(parameter, 0, 3600);
+    profile.SubmitForReview();
+    AssertThrows<InvalidOperationException>(() => profile.MarkDocumented(provenance));
+    Assert(profile.Status == DriveProfileStatus.Review,
+        "A profile parameter without a mapping must not be documented.");
+    profile.ReturnToDraft();
+
+    var mapping = profile.AddRegisterMapping(
+        association.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40002",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1),
+        new FirmwareCompatibility(["2.0"]));
+    profile.SubmitForReview();
+    AssertThrows<InvalidOperationException>(() => profile.MarkDocumented(provenance));
+    Assert(profile.Status == DriveProfileStatus.Review && mapping.Status == RegisterMappingStatus.Draft,
+        "A draft mapping must block profile documentation.");
+    profile.ReturnToDraft();
+    profile.MarkRegisterMappingDocumented(mapping.Id, provenance);
+    profile.SubmitForReview();
+    profile.MarkDocumented(provenance);
+
+    var hardwareEvidence = new HardwareValidationEvidence(modelId, "2.0", "Ethernet", DateTimeOffset.UtcNow);
+    AssertThrows<InvalidOperationException>(() => profile.MarkHardwareValidated(hardwareEvidence));
+    Assert(profile.Status == DriveProfileStatus.Documented && profile.ValidationEvidence is null,
+        "A documented-only mapping must not satisfy profile hardware validation.");
+    AssertThrows<InvalidOperationException>(() =>
+        profile.UpdateParameterMetadata(association.Id, 1, 3599, null, null));
+    AssertThrows<InvalidOperationException>(() =>
+        profile.UpdateRegisterMappingDefinition(
+            mapping.Id,
+            new RegisterMappingDefinition(
+                RegisterMappingDefinition.ModbusTcpProtocol,
+                "40003",
+                RegisterRawDataType.Integer,
+                functionCode: 3,
+                registerCount: 1),
+            new FirmwareCompatibility(["2.0"])));
+    AssertThrows<InvalidOperationException>(() =>
+        profile.AddParameter(new ParameterDefinition("motor.current", "Motor current", ParameterDataType.Decimal, "A")));
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkRegisterMappingHardwareVerified(mapping.Id, hardwareEvidence));
+
+    var wrongModelEvidence = new HardwareValidationEvidence(Guid.NewGuid(), "2.0", "Ethernet", DateTimeOffset.UtcNow);
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkHardwareValidated(wrongModelEvidence));
+}
+
+static void ProfileParameterModelMetadata()
+{
+    var profile = new DriveProfile(Guid.NewGuid(), "1.0");
+    var numeric = new ParameterDefinition("motor.speed", "Motor speed", ParameterDataType.Integer, "rpm");
+    var association = profile.AddParameter(numeric, 0, 3600, notes: "Model-specific range");
+    Assert(association.MinimumEngineeringValue == 0 && association.MaximumEngineeringValue == 3600,
+        "Model-specific limits should belong to the profile association.");
+
+    var associationUpdatedAt = association.UpdatedAt;
+    AssertThrows<ArgumentException>(() =>
+        profile.UpdateParameterMetadata(association.Id, 10, 100, null, " "));
+    Assert(
+        association.MinimumEngineeringValue == 0
+            && association.MaximumEngineeringValue == 3600
+            && association.SupportedEnumerationCodes.Count == 0
+            && association.Notes == "Model-specific range"
+            && association.UpdatedAt == associationUpdatedAt,
+        "Invalid association updates must leave all model metadata unchanged.");
+
+    AssertThrows<ArgumentException>(() => profile.AddParameter(
+        new ParameterDefinition("motor.speed.invalid", "Invalid", ParameterDataType.Integer, "rpm"),
+        10,
+        1));
+
+    var enumeration = new ParameterDefinition(
+        "drive.state",
+        "Drive state",
+        ParameterDataType.Enumeration,
+        enumerationOptions:
+        [
+            new ParameterEnumOption("running", "Running"),
+            new ParameterEnumOption("stopped", "Stopped")
+        ]);
+    var enumAssociation = profile.AddParameter(
+        enumeration,
+        supportedEnumerationCodes: [" running "],
+        notes: "Original metadata");
+    Assert(enumAssociation.SupportedEnumerationCodes.Single() == "running",
+        "Association should allow model-specific enumeration capabilities.");
+    var enumMapping = profile.AddRegisterMapping(
+        enumAssociation.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40002",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1,
+            enumerationValueMappings: [new RegisterEnumValueMapping(" 1 ", " running ")]),
+        new FirmwareCompatibility(["1.0"]));
+    Assert(
+        enumMapping.Definition.EnumerationValueMappings.Single().ParameterOptionCode == "running",
+        "Raw enum values should map to normalized semantic option codes.");
+    AssertThrows<ArgumentException>(() =>
+        profile.UpdateParameterMetadata(enumAssociation.Id, null, null, ["stopped"], "Original metadata"));
+    Assert(
+        enumAssociation.SupportedEnumerationCodes.Single() == "running",
+        "Metadata updates cannot invalidate existing enum register mappings.");
+    AssertThrows<ArgumentException>(() =>
+        profile.AddRegisterMapping(
+            enumAssociation.Id,
+            new RegisterMappingDefinition(
+                RegisterMappingDefinition.ModbusTcpProtocol,
+                "40003",
+                RegisterRawDataType.Enumeration,
+                functionCode: 3,
+                registerCount: 1,
+                enumerationValueMappings: [new RegisterEnumValueMapping("2", "stopped")]),
+            new FirmwareCompatibility(["1.0"])));
+    AssertThrows<ArgumentException>(() =>
+        profile.AddParameter(
+            new ParameterDefinition(
+                "drive.state.invalid",
+                "Invalid state",
+                ParameterDataType.Enumeration,
+                enumerationOptions: [new ParameterEnumOption("other", "Other")]),
+            supportedEnumerationCodes: ["unknown"]));
+
+    var originalUpdatedAt = enumAssociation.UpdatedAt;
+    AssertThrows<ArgumentException>(() =>
+        profile.UpdateParameterMetadata(
+            enumAssociation.Id,
+            null,
+            null,
+            ["stopped"],
+            " "));
+    Assert(
+        enumAssociation.SupportedEnumerationCodes.Single() == "running"
+            && enumAssociation.Notes == "Original metadata"
+            && enumAssociation.UpdatedAt == originalUpdatedAt,
+        "Invalid association metadata updates must be atomic.");
+
+    profile.SubmitForReview();
+    AssertThrows<InvalidOperationException>(() => profile.AddParameter(
+        new ParameterDefinition("motor.current", "Motor current", ParameterDataType.Decimal)));
+}
+
+static void RegisterMappingValidationAndLifecycle()
+{
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 0));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 0,
+            registerCount: 1));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1,
+            scale: 0));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Boolean,
+            functionCode: 1,
+            registerCount: 1,
+            isSigned: true));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1,
+            scale: 10));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1,
+            enumerationValueMappings: [null!]));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1,
+            enumerationValueMappings:
+            [
+                new RegisterEnumValueMapping("1", "running"),
+                new RegisterEnumValueMapping("1", "stopped")
+            ]));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            registerCount: 1));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusRtuProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 256,
+            registerCount: 1));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1,
+            byteOrder: (RegisterByteOrder)99));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1,
+            wordOrder: (RegisterWordOrder)99));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            (RegisterRawDataType)99,
+            functionCode: 3,
+            registerCount: 1));
+    AssertThrows<ArgumentException>(() =>
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            " ",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1));
+
+    var unknownProtocolProfile = new DriveProfile(Guid.NewGuid(), "0.1");
+    var unknownAssociation = unknownProtocolProfile.AddParameter(
+        new ParameterDefinition("drive.enabled", "Enabled", ParameterDataType.Boolean));
+    var unknownProtocolMapping = unknownProtocolProfile.AddRegisterMapping(
+        unknownAssociation.Id,
+        new RegisterMappingDefinition("Protocol X", "coil-A", RegisterRawDataType.Boolean),
+        new FirmwareCompatibility(["1.0"]));
+    Assert(!unknownProtocolProfile.IsMappingEligibleForAcquisition(unknownProtocolMapping.Id, "1.0"),
+        "Draft mappings must not be eligible for acquisition.");
+    AssertThrows<InvalidOperationException>(() =>
+        unknownProtocolProfile.MarkRegisterMappingDocumented(
+            unknownProtocolMapping.Id,
+            new DatasheetProvenance("DOC-X", "Rev A", "Page 1")));
+    Assert(unknownProtocolMapping.Status == RegisterMappingStatus.Draft,
+        "An unknown protocol must not become documented.");
+
+    var booleanMapping = new RegisterMappingDefinition(
+        "Unspecified protocol",
+        "coil-A",
+        RegisterRawDataType.Boolean);
+    Assert(booleanMapping.FunctionCode is null && booleanMapping.RegisterCount is null,
+        "Protocol- or type-irrelevant fields may remain unspecified.");
+
+    var profile = new DriveProfile(Guid.NewGuid(), "1.0");
+    var definition = new RegisterMappingDefinition(
+        RegisterMappingDefinition.ModbusTcpProtocol,
+        "40001",
+        RegisterRawDataType.Integer,
+        functionCode: 3,
+        registerCount: 1,
+        isSigned: true,
+        scale: 1,
+        offset: 0);
+    var numericAssociation = profile.AddParameter(
+        new ParameterDefinition("motor.speed", "Motor speed", ParameterDataType.Integer, "rpm"));
+    var enumAssociation = profile.AddParameter(
+        new ParameterDefinition(
+            "drive.state",
+            "Drive state",
+            ParameterDataType.Enumeration,
+            enumerationOptions: [new ParameterEnumOption("running", "Running")]));
+    var mapping = profile.AddRegisterMapping(
+        numericAssociation.Id,
+        definition,
+        new FirmwareCompatibility());
+    var provenance = new DatasheetProvenance("DOC-100", "Rev B", "Page 42");
+
+    AssertThrows<InvalidOperationException>(() => profile.MarkRegisterMappingDocumented(mapping.Id, provenance));
+    Assert(mapping.Status == RegisterMappingStatus.Draft, "Failed documentation must preserve mapping state.");
+    var statementOnlyMapping = profile.AddRegisterMapping(
+        numericAssociation.Id,
+        definition,
+        new FirmwareCompatibility(manufacturerNote: "Firmware 1.x"));
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkRegisterMappingDocumented(statementOnlyMapping.Id, provenance));
+    profile.RejectRegisterMapping(statementOnlyMapping.Id, "No exact firmware identifiers.");
+
+    profile.UpdateRegisterMappingDefinition(
+        mapping.Id,
+        definition,
+        new FirmwareCompatibility(["1.2.0"]));
+    profile.MarkRegisterMappingDocumented(mapping.Id, provenance);
+    Assert(mapping.Status == RegisterMappingStatus.Documented, "Documented mapping should record its source.");
+    Assert(!profile.IsMappingEligibleForAcquisition(mapping.Id, "1.2.0"),
+        "A mapping in an unreleased profile must not be acquisition-eligible.");
+
+    var modelId = profile.DriveModelId;
+    var incompatibleEvidence = new HardwareValidationEvidence(modelId, "2.0.0", "Ethernet", DateTimeOffset.UtcNow);
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkRegisterMappingHardwareVerified(mapping.Id, incompatibleEvidence));
+    Assert(mapping.Status == RegisterMappingStatus.Documented, "Incompatible firmware must not validate the mapping.");
+
+    var wrongModelEvidence = new HardwareValidationEvidence(Guid.NewGuid(), "1.2.0", "Ethernet", DateTimeOffset.UtcNow);
+    AssertThrows<InvalidOperationException>(() =>
+        profile.MarkRegisterMappingHardwareVerified(mapping.Id, wrongModelEvidence));
+    Assert(mapping.Status == RegisterMappingStatus.Documented, "Evidence for another model must not validate the mapping.");
+
+    var compatibleEvidence = new HardwareValidationEvidence(modelId, "1.2.0", "Ethernet", DateTimeOffset.UtcNow);
+    profile.MarkRegisterMappingHardwareVerified(mapping.Id, compatibleEvidence);
+    Assert(mapping.Status == RegisterMappingStatus.HardwareVerified, "Matching firmware evidence should validate the mapping.");
+    Assert(mapping.FirmwareCompatibility.IsCompatibleWith("1.2.0"), "Verified firmware should match the explicit compatibility rule.");
+    Assert(!mapping.FirmwareCompatibility.IsCompatibleWith("2.0.0"), "Unsupported firmware must not match the mapping.");
+
+    var rejectedMapping = profile.AddRegisterMapping(
+        numericAssociation.Id,
+        definition,
+        new FirmwareCompatibility(["1.2.0"]));
+    profile.RejectRegisterMapping(rejectedMapping.Id, "Conflicting datasheet evidence.");
+
+    var deprecatedMapping = profile.AddRegisterMapping(numericAssociation.Id, definition, new FirmwareCompatibility(["1.2.0"]));
+    profile.MarkRegisterMappingDocumented(deprecatedMapping.Id, provenance);
+    profile.DeprecateRegisterMapping(deprecatedMapping.Id);
+
+    var documentedMapping = profile.AddRegisterMapping(
+        enumAssociation.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40002",
+            RegisterRawDataType.Enumeration,
+            functionCode: 3,
+            registerCount: 1,
+            enumerationValueMappings: [new RegisterEnumValueMapping("1", "running")]),
+        new FirmwareCompatibility(["1.2.0"]));
+    profile.MarkRegisterMappingDocumented(documentedMapping.Id, provenance);
+    profile.SubmitForReview();
+    Assert(profile.IsReleaseReady, "Documented and hardware-verified mappings should satisfy release readiness.");
+    profile.MarkDocumented(provenance);
+
+    Assert(profile.IsMappingEligibleForAcquisition(mapping.Id, "1.2.0"),
+        "Hardware-verified mappings should be eligible for explicitly supported firmware.");
+    Assert(profile.IsMappingEligibleForAcquisition(documentedMapping.Id, "1.2.0"),
+        "Documented mappings should be eligible for explicitly supported firmware.");
+    Assert(!profile.IsMappingEligibleForAcquisition(documentedMapping.Id, null),
+        "Unknown firmware must not be eligible.");
+    Assert(!profile.IsMappingEligibleForAcquisition(documentedMapping.Id, "2.0.0"),
+        "Mismatched firmware must not be eligible.");
+    Assert(!profile.IsMappingEligibleForAcquisition(rejectedMapping.Id, "1.2.0"),
+        "Rejected mappings must never be acquisition-eligible.");
+    Assert(!profile.IsMappingEligibleForAcquisition(deprecatedMapping.Id, "1.2.0"),
+        "Deprecated mappings must never be acquisition-eligible.");
+}
+
+static void FirmwareCompatibilityFailsClosed()
+{
+    var empty = new FirmwareCompatibility();
+    Assert(!empty.HasDocumentedRule, "An empty compatibility definition is not a documented rule.");
+    Assert(!empty.IsCompatibleWith("1.2.0"), "An empty compatibility definition must not match versions.");
+
+    var exact = new FirmwareCompatibility(
+        supportedVersions: [" 1.2.0 "],
+        manufacturerNote: "See supported firmware list.");
+    Assert(exact.IsCompatibleWith("1.2.0"), "An explicitly listed firmware version should match.");
+    Assert(!exact.IsCompatibleWith("1.2.1"), "An unlisted firmware version should not match.");
+    Assert(!exact.IsCompatibleWith(null), "Unknown firmware must never be treated as compatible.");
+    Assert(!exact.IsCompatibleWith(string.Empty), "Empty firmware must never be treated as compatible.");
+    Assert(!exact.IsCompatibleWith(" "), "Blank firmware must never be treated as compatible.");
+    Assert(!exact.IsCompatibleWith("1.2.0-RC1"), "Prerelease identifiers do not match an unlisted exact version.");
+    Assert(!exact.IsCompatibleWith("1.2.0\u0001"), "Malformed reported firmware must fail closed.");
+    var caseSensitive = new FirmwareCompatibility(["Build-A"]);
+    Assert(!caseSensitive.IsCompatibleWith("build-a"), "Firmware identifiers are case-sensitive.");
+
+    var statementOnly = new FirmwareCompatibility(manufacturerNote: "Version 1.x");
+    Assert(!statementOnly.HasDocumentedRule, "A manufacturer note alone must not establish compatibility.");
+    Assert(!statementOnly.IsCompatibleWith("1.2.0"), "Unparsed range statements must not imply compatibility.");
+    AssertThrows<ArgumentException>(() => new FirmwareCompatibility(supportedVersions: [" "]));
+    AssertThrows<ArgumentException>(() => new FirmwareCompatibility(supportedVersions: ["1.0", " 1.0 "]));
+    AssertThrows<ArgumentException>(() => new FirmwareCompatibility(supportedVersions: ["1.0\u0001"]));
 }
 
 static void DeviceLocationChangeEvent()

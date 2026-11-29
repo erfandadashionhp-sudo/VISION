@@ -4,10 +4,11 @@
 
 ## وضعیت و اعتبار اطلاعات
 
-- **وضعیت پیاده‌سازی** بر اساس سورس مخزن در commit `85bcde81725996d69a330ffaa68dcbce3ef34cc7` و بررسی خواندنی پیشین است.
-- **نتایج تست** که در این اسناد ذکر می‌شوند، نتایجی هستند که مالک پروژه از اجرای واقعی executableهای تست تأیید کرده است؛ در جریان بررسی خواندنی یا ایجاد این اسناد دوباره اجرا نشده‌اند.
-- مطالب مربوط به Driver Model، کاتالوگ پارامتر، نگاشت رجیستر و Acquisition Policy جهت طراحی آینده‌اند؛ تا زمانی که طراحی بازبینی و تأیید نشده، آن‌ها را قابلیت موجود یا تصمیم نهایی تلقی نکنید.
-- جزئیات جاری معماری و راه‌اندازی PostgreSQL در [architecture.md](architecture.md) آمده است. این handoff آن سند را جایگزین نمی‌کند.
+- **وضعیت کد و Git** بر اساس بررسی 2026-11-28 است: `HEAD` برابر `31690174d37aedbe9d2a52e4d0413c643d0977c9` و با `origin/master` برابر بود. در working tree، foundation کاتالوگ در Domain/Application و تغییرات harnessها محلی و commit‌نشده‌اند.
+- **نتایج تست** با منبع و زمان مشخص ثبت می‌شوند. Domain و Application در اجرای واقعی قابل مشاهده در نشست پیاده‌سازی اخیر به‌ترتیب ۲۱ و ۱۴ تست موفق داشتند؛ در کار مستندسازی فعلی build یا test اجرا نشده است. نتیجهٔ Integration قدیمی‌تر است و جداگانه برچسب خورده است.
+- **Drive Model / Parameter Catalog** در حال حاضر foundation دامنه و Application دارد؛ آن را با persistence کامل اشتباه نگیرید. جداول، EF mapping و migration برای کاتالوگ وجود ندارند.
+- **Acquisition Policy، Collector صنعتی، Historian و ارتباط Modbus** قابلیت‌های آینده‌اند و هنوز پیاده‌سازی نشده‌اند.
+- جزئیات تثبیت‌شده و مرزهای معماری در [architecture.md](architecture.md) آمده است. این handoff آن سند را جایگزین نمی‌کند.
 
 ## ۱. هویت و هدف محصول
 
@@ -15,7 +16,7 @@ VISION یک پلتفرم پایش صنعتی است که در مرحلهٔ نخ�
 
 هر نصب Factory/Edge باید روی شبکهٔ محلی خود کار کند و برای عملکرد عادی به اینترنت یا سرویس ابری وابسته نباشد. داده‌های کارخانه به‌صورت پیش‌فرض محلی باقی می‌مانند. چشم‌انداز بلندمدت ممکن است شامل اکوسیستم مرکزی مدیریت مشتریان و کارخانه‌ها شود، اما cloud، central identity، licensing، synchronization و fleet management در مخزن فعلی پیاده‌سازی نشده‌اند و خارج از scope فعلی‌اند.
 
-مالک پروژه بر معماری قابل اتکا، مدرن و قابل گسترش و توسعهٔ سنجیده و مرحله‌ای تأکید دارد؛ سرعت نباید باعث فرض‌سازی یا abstraction زودرس شود. جهت‌گیری صنعتی و محلی در [architecture.md](architecture.md) و سند اولیه در [Copilot instructions](../.github/copilot-instructions.md) ثبت شده است. فایل دوم محتوای معماری اولیه را دارد و نباید با راهنمای کامل workflow توسعه اشتباه گرفته شود.
+مالک پروژه بر معماری قابل اتکا، مدرن و قابل گسترش و توسعهٔ سنجیده و مرحله‌ای تأکید دارد؛ سرعت نباید باعث فرض‌سازی یا abstraction زودرس شود. جهت‌گیری صنعتی و محلی در [architecture.md](architecture.md) و سند اولیه در [Copilot instructions](../.github/copilot-instructions.md) ثبت شده است. فایل Copilot اکنون علاوه بر معماری اولیه، قواعد نگهداری مستندات را نیز دارد.
 
 ## ۲. Git و تاریخچهٔ قابل اتکا
 
@@ -30,8 +31,9 @@ VISION یک پلتفرم پایش صنعتی است که در مرحلهٔ نخ�
 | `73b2733` | Implement application layer foundation | پیاده‌سازی سرویس‌ها و قراردادهای Application |
 | `deccd40` | Redesign VISION frontend navigation and layout | بازطراحی ناوبری و layout نمونهٔ وب |
 | `85bcde8` | Add customer ownership and PostgreSQL persistence | افزودن Customer ownership و persistence اولیهٔ PostgreSQL |
+| `3169017` | Add project context and progress documentation | افزودن handoff و ثبت progress |
 
-وضعیت تأییدشدهٔ آخر: branch برابر `master`، HEAD برابر `85bcde81725996d69a330ffaa68dcbce3ef34cc7` و `origin/master` تا همین commit push شده بود. مخزن در آخرین بررسی پیش از این مستندسازی clean بود. این دو سند پس از ایجاد، تغییرات محلی و commit‌نشده خواهند بود.
+وضعیت Git در بررسی 2026-11-28: branch برابر `master`، HEAD برابر `31690174d37aedbe9d2a52e4d0413c643d0977c9` و `origin/master` روی همان commit بود. پیش از مستندسازی، دو harness تست تغییرکرده و ۳۰ فایل جدید Domain/Application در working tree وجود داشتند؛ این‌ها تغییرات جاری کاتالوگ‌اند و نباید حذف یا بازنویسی شوند. پس از این به‌روزرسانی، چهار سند نیز تغییر محلی دارند؛ هیچ‌یک از این تغییرات commit نشده‌اند.
 
 این تاریخچه، milestoneهای Git را نشان می‌دهد؛ پیام commit به‌تنهایی نتیجهٔ اجرای build یا تست را اثبات نمی‌کند.
 
@@ -39,15 +41,15 @@ VISION یک پلتفرم پایش صنعتی است که در مرحلهٔ نخ�
 
 ساختار backend در [VISION.sln](../VISION.sln) است:
 
-- [VISION.Domain](../src/VISION.Domain/) — موجودیت‌ها، اعتبارسنجی دامنه و رویدادهای دامنه؛ مستقل از EF Core و دیتابیس.
-- [VISION.Application](../src/VISION.Application/) — use caseها، سرویس‌ها، قراردادهای repository و Unit of Work؛ ارجاع به Domain دارد و نباید به EF یا Infrastructure وابسته شود.
+- [VISION.Domain](../src/VISION.Domain/) — موجودیت‌ها، اعتبارسنجی دامنه و رویدادها؛ شامل foundation کاتالوگ Manufacturer/DriveModel/Profile/Parameter/Mapping؛ مستقل از EF Core و دیتابیس.
+- [VISION.Application](../src/VISION.Application/) — use caseها، سرویس‌ها، قراردادهای repository و Unit of Work؛ شامل سرویس‌ها و قراردادهای کاتالوگ، ارجاع به Domain دارد و نباید به EF یا Infrastructure وابسته شود.
 - [VISION.Infrastructure](../src/VISION.Infrastructure/) — EF Core/Npgsql، DbContext، Fluent API، repositoryها، DI و migrationها.
 - [VISION.Api](../src/VISION.Api/) — مرز HTTP؛ در حال حاضر endpoint کسب‌وکاری برای مدل‌های VISION ندارد.
 - [VISION.Collector](../src/VISION.Collector/) — process مستقل Worker؛ زیرساخت persistence به آن تزریق می‌شود، اما دریافت صنعتی در آن پیاده‌سازی نشده است.
 - [VISION.Web](../src/VISION.Web/) — برنامهٔ React و TypeScript؛ در Solution دات‌نت نیست و فعلاً به API وصل نشده است.
 - [تست‌های Domain](../tests/VISION.Domain.Tests/)، [تست‌های Application](../tests/VISION.Application.Tests/) و [تست‌های یکپارچگی Infrastructure](../tests/VISION.Infrastructure.IntegrationTests/).
 
-Dependency direction در کد: Application به Domain؛ Infrastructure به Application و Domain؛ API و Collector به Application و Infrastructure. Domain و Application به EF Core وابستگی ندارند.
+`VISION.sln` شامل Domain، Application، Infrastructure، API، Collector و سه پروژهٔ تست Domain/Application/Infrastructure Integration است؛ وب React/TypeScript در Solution دات‌نت نیست. Dependency direction در کد: Application به Domain؛ Infrastructure به Application و Domain؛ API و Collector به Application و Infrastructure. Domain و Application به EF Core وابستگی ندارند.
 
 ## ۴. دامنه، مالکیت و قواعد فعلی
 
@@ -77,13 +79,38 @@ Customer
 - Parent Location، Device و Equipment باید در همان Factory باشند؛ روابط مرکب در دیتابیس نیز این invariant را enforce می‌کنند.
 - Domain و دیتابیس خودوالدی مستقیم Location را رد می‌کنند. چرخهٔ غیرمستقیم درخت Location هنوز حل نشده و در طراحی/پیاده‌سازی تغییرات سلسله‌مراتبی باید جداگانه بررسی شود.
 - `DeviceEquipmentLink`، Factory مشترک را نگه می‌دارد تا صرفاً اتکا به اعتبارسنجی Application لازم نباشد.
-- کد فعلی `Device`، Profile یا تنظیمات ارتباطی پروتکل (مثل آدرس، پورت و baud rate) را در مدل دامنه نگه نمی‌دارد؛ اطلاعات ارتباطی‌ای که در UI دیده می‌شوند mock هستند.
+- `Device` فیزیکی از `DriveModel` و `DriveProfile` قابل‌استفادهٔ مجدد جداست؛ فعلاً ارتباط persisted بین Device و profile یا تنظیمات ارتباطی Device (مثل آدرس، پورت و baud rate) وجود ندارد. اطلاعات این بخش در UI mock هستند.
+
+### Foundation فعلی Drive Model و Parameter Catalog
+
+کد محلی و commit‌نشده در Domain/Application این زنجیره را مدل می‌کند:
+
+```text
+Manufacturer
+└── DriveModel
+    └── DriveProfile (دارای Version و Lifecycle)
+        └── DriveProfileParameter ── ParameterDefinition
+            └── RegisterMapping(s)
+```
+
+- `Manufacturer` و `DriveModel` هویت سازنده و مدل قابل استفادهٔ مجدد را نگه می‌دارند؛ هویت مدل از Device فیزیکی مستقل است.
+- `DriveProfile` به یک `DriveModelId` تعلق دارد و وضعیت‌های `Draft`, `Review`, `Documented`, `HardwareValidated`, `Deprecated`, `Retired` دارد. محتوای profile فقط در Draft قابل تغییر است.
+- `ParameterDefinition` تعریف معنایی و protocol-independent پارامتر را دارد: Key، Name، Description اختیاری، DataType، EngineeringUnit برای نوع‌های عددی و گزینه‌های معنایی Enumeration. Register address در این تعریف قرار ندارد.
+- `DriveProfileParameter` پارامتر را به profile وصل می‌کند و metadata مدل‌محور مانند حدود مهندسی، کدهای Enumeration پشتیبانی‌شده و Notes را نگه می‌دارد. Association تکراری در یک profile رد می‌شود.
+- `RegisterMapping` به association تعلق دارد. `RegisterMappingDefinition` protocol، address، function code و register count لازم برحسب پروتکل، raw data type، signedness، byte/word order، scale، offset و نگاشت raw enumeration به semantic option را نگه می‌دارد. برای Modbus TCP/RTU وجود function code و register count الزامی و count مثبت است؛ آدرس به قالب عددی خاصی محدود نشده است.
+- Mapping می‌تواند datasheet provenance شامل Document Identifier، Revision و Page/Section داشته باشد. Hardware evidence با DriveModelId canonical، firmware دقیق، transport و timestamp ثبت می‌شود؛ mapping و profile فقط با evidence همان مدل معتبر می‌شوند.
+- مستندکردن profile به حداقل یک mapping معتبر برای هر association نیاز دارد؛ هر mapping فعال باید Documented یا HardwareVerified باشد. `HardwareValidated` شدن profile نیازمند HardwareVerified بودن همهٔ mappingهای داخل scope است. Rejected/Deprecated mappings مدرک release محسوب نمی‌شوند.
+- Firmware فقط با شناسه‌های دقیق و صریح مقایسه می‌شود؛ firmware ناشناخته، خالی، malformed یا ثبت‌نشده fail-closed است. عبارت متنی سازنده به‌تنهایی compatibility برقرار نمی‌کند.
+- هویت‌های Manufacturer Code، DriveModel Code، Profile Version، Parameter Key و protocol identifier trim می‌شوند و مقایسهٔ فعلی ordinal/case-sensitive است.
+- `IsMappingEligibleForAcquisition` فقط predicate دامنه است؛ policy واقعی، polling، decoding، ارتباط Modbus یا Collector پیاده نشده است.
+
+این foundation در `VisionDbContext`، Infrastructure repositories، schema و migration وارد نشده است؛ بنابراین داده‌های کاتالوگ فعلاً persistence ندارند.
 
 ## ۵. Application و Infrastructure
 
-سرویس‌های فعلی در [Services](../src/VISION.Application/Services/) شامل Customer، Factory، Location، Device، Equipment و Device–Equipment link هستند. عملیات موفق از `IUnitOfWork.SaveChangesAsync` استفاده می‌کنند. قراردادهای persistence در [Persistence abstractions](../src/VISION.Application/Abstractions/Persistence/) قرار دارند.
+سرویس‌های Application شامل Customer، Factory، Location، Device، Equipment، Device–Equipment link و نیز Manufacturer، DriveModel، DriveProfile، ParameterDefinition، association و RegisterMapping هستند. قراردادهای repository و Unit of Work در [Persistence abstractions](../src/VISION.Application/Abstractions/Persistence/) قرار دارند. سرویس‌های کاتالوگ از Domain aggregate یعنی `DriveProfile` برای تغییر associationها و mappingها استفاده می‌کنند تا قاعده‌های lifecycle در Domain enforce شوند.
 
-سرویس‌ها وجود Customer/Factory/Location و سازگاری Factory را در use caseهای موجود کنترل می‌کنند؛ ارتباط تکراری Device–Equipment هم رد می‌شود. بازیابی‌های زیادی فقط بر اساس GUID هستند و actor/customer authorization عمومی ندارند. چون API فعلی business endpoint ندارد، این یک الزام امنیتی برای پیش از انتشار endpointهای محافظت‌شده است، نه شاهد وجود endpoint آسیب‌پذیر کنونی.
+در کاتالوگ، Application وجود Manufacturer/DriveModel/Profile/Definition را برای use caseهای وابسته بررسی و هویت تکراری و association تکراری را رد می‌کند؛ این بررسی‌ها جای قید یکتایی دیتابیس و جلوگیری از race condition را نمی‌گیرند. قراردادهای repository کاتالوگ فعلاً interface هستند و Infrastructure implementation ندارند. بازیابی‌های زیادی فقط بر اساس GUID هستند و actor/customer authorization عمومی ندارند. چون API فعلی business endpoint ندارد، Authentication/Authorization برای پیش از انتشار endpointهای محافظت‌شده لازم است.
 
 Infrastructure از EF Core 10 و Npgsql استفاده می‌کند. [VisionDbContext](../src/VISION.Infrastructure/Persistence/VisionDbContext.cs) تنظیمات Fluent API را بارگذاری می‌کند و repositoryها DbContext scoped مشترک دارند. EF برای هر `SaveChangesAsync` transaction دیتابیسی خود را مدیریت می‌کند؛ transaction مرزبندی‌شدهٔ چندمرحله‌ای در Application تعریف نشده است.
 
@@ -92,6 +119,8 @@ Infrastructure از EF Core 10 و Npgsql استفاده می‌کند. [VisionDb
 Migration اولیه در [20261127194606_InitialPostgresSchema.cs](../src/VISION.Infrastructure/Persistence/Migrations/20261127194606_InitialPostgresSchema.cs) است؛ snapshot نیز در [VisionDbContextModelSnapshot.cs](../src/VISION.Infrastructure/Persistence/Migrations/VisionDbContextModelSnapshot.cs) قرار دارد. جدول‌ها:
 
 `customers`, `factories`, `locations`, `equipment`, `devices`, `device_equipment_links`
+
+کاتالوگ Drive Model/Parameter به این schema اضافه نشده: `VisionDbContext` فقط DbSetهای شش جدول بالا دارد و migration اولیه برای `Manufacturer`, `DriveModel`, `DriveProfile`, `ParameterDefinition`, association یا `RegisterMapping` جدول ندارد. ایجاد migration یا معرفی persistence به‌عنوان قابلیت انجام‌شده نادرست است.
 
 قیود schema شامل موارد زیر است:
 
@@ -108,7 +137,7 @@ Migration باید صریح اجرا شود؛ API و Collector در startup آن
 
 ### API
 
-[Program.cs](../src/VISION.Api/Program.cs) controllerها، OpenAPI و Infrastructure را ثبت می‌کند. Controller فعلی [WeatherForecastController.cs](../src/VISION.Api/Controllers/WeatherForecastController.cs) نمونهٔ قالب است؛ APIهای Customer/Factory/Device هنوز وجود ندارند. احراز هویت/مجوزدهی کاربردی، endpointهای protected و customer-scoped هنوز پیاده نشده‌اند. **پیش از نمایش دادهٔ مشتری یا کارخانه از API، Authentication و Authorization لازم است.** این الزام، طراحی read-only کاتالوگ پارامتر را مسدود نمی‌کند.
+[Program.cs](../src/VISION.Api/Program.cs) controllerها، OpenAPI و Infrastructure را ثبت می‌کند. Controller فعلی [WeatherForecastController.cs](../src/VISION.Api/Controllers/WeatherForecastController.cs) نمونهٔ قالب است؛ APIهای Customer/Factory/Device هنوز وجود ندارند. احراز هویت/مجوزدهی کاربردی، endpointهای protected و customer-scoped هنوز پیاده نشده‌اند. **پیش از نمایش دادهٔ مشتری یا کارخانه از API، Authentication و Authorization لازم است.** foundation داخلی کاتالوگ endpoint عمومی ایجاد نمی‌کند و این الزام را تغییر نمی‌دهد.
 
 ### Collector
 
@@ -127,19 +156,20 @@ Localization فارسی/انگلیسی با RTL/LTR در [i18n](../src/VISION.We
 - هستهٔ Customer/Factory/Location/Equipment/Device/DeviceEquipmentLink؛
 - سرویس‌های Application و repository contracts؛
 - persistence اولیهٔ PostgreSQL، Fluent API، migration و DI؛
+- foundation محلی و commit‌نشدهٔ Manufacturer/DriveModel/DriveProfile/Parameter Catalog در Domain و Application، همراه validation، lifecycle، source provenance، hardware evidence و firmware fail-closed؛ **بدون persistence و migration**؛
 - Compose توسعه‌ای دیتابیس؛
 - UI دوزبانهٔ نمونه؛
 - اعتبارسنجی atomic در `Location.Update` و regression tests موجود در تست‌های Domain.
 
-### نتایج تست تأییدشده از مالک پروژه
+### نتایج تست واقعاً اجراشده و گزارش‌شده
 
-| مجموعه | آخرین نتیجهٔ تأییدشده |
-|---|---:|
-| Domain | ۱۴ موفق |
-| Application | ۱۰ موفق |
-| PostgreSQL Integration | ۷ موفق |
+| مجموعه | نتیجه | منبع/زمان |
+|---|---:|---|
+| Domain executable harness | ۲۱ موفق | اجرای واقعی در نشست پیاده‌سازی اخیر، 2026-11-28 |
+| Application executable harness | ۱۴ موفق | اجرای واقعی در نشست پیاده‌سازی اخیر، 2026-11-28 |
+| PostgreSQL Integration | ۷ موفق | نتیجهٔ تأییدشدهٔ قبلی مالک طبق progress پیشین؛ در این کار دوباره اجرا نشده است |
 
-مالک پروژه تأیید کرده که این نتایج از اجرای واقعی executableهای تست به دست آمده‌اند. این‌ها **آخرین نتایج گزارش‌شده** هستند، نه خروجی اجرای این مستندسازی؛ تاریخ دقیق آن اجراها در تأیید مالک مشخص نشده است. در این مخزن harnessها executable دستی‌اند و Integration از Testcontainers/PostgreSQL استفاده می‌کند؛ برای جزئیات از فایل‌های تست و روش اجرای پروژه‌ها استفاده کنید، نه صرفاً از نام پروژه یا `dotnet test`.
+در این کار مستندسازی هیچ build یا test اجرا نشد. Domain و Application harnessها executable هستند و نتیجهٔ بالا از خروجی اجرای واقعی قبلی ثبت شده است. Integration harness بر پایهٔ PostgreSQL/Testcontainers است؛ نتیجهٔ ۷ مورد قدیمی‌تر است و قبل از تغییرات کاتالوگ گرفته شده، پس coverage persistence کاتالوگ محسوب نمی‌شود.
 
 ## ۸. تصمیم‌ها، مرزها و امنیت
 
@@ -148,32 +178,33 @@ Localization فارسی/انگلیسی با RTL/LTR در [i18n](../src/VISION.We
 - Device فیزیکی، مدل/پروفایل دستگاه و پارامترهای مدل مفاهیم جدا هستند.
 - ارتباط با تجهیز در دامنهٔ پایش باید read-only بماند؛ start/stop، نوشتن رجیستر یا تغییر پارامتر در این دامنه مجاز نیست.
 - Customer فعلی local ownership است، نه cloud customer identity.
-- Authentication/Authorization برای APIهای محافظت‌شده پیش‌نیاز است؛ اما می‌توان قبل از آن طراحی read-only مدل پارامتر را بررسی کرد.
+- Authentication/Authorization پیش‌نیاز APIهای محافظت‌شده است؛ foundation فعلی کاتالوگ در Domain/Application endpoint عمومی ایجاد نکرده و این پیش‌نیاز را دور نمی‌زند.
 - Connection string باید از configuration/environment بیاید. credential واقعی، محتوای `.env` یا secret را در مستندات، log یا Git درج نکنید.
 - Domain Event را Audit Log پایدار حساب نکنید. Audit آتی باید به‌طور جداگانه و قابل اتکا actor، زمان، عملیات و تغییرات لازم را ثبت کند، بدون ثبت secret.
 - عدم دسترسی PostgreSQL، readiness/health، backup/restore و hardening تولید از قابلیت‌های تکمیل‌شدهٔ این milestone نیستند.
 - از افزودن microservice، orchestrator، cloud dependency یا بستهٔ جدید بدون نیاز فنی و تأیید معماری پرهیز کنید.
 
-## ۹. طرح آیندهٔ Model، Parameter، Protocol و Acquisition
+## ۹. قابلیت‌های موجود و کارهای آیندهٔ کاتالوگ
 
-این بخش **مرز مفهومی برای بازبینی طراحی** است، نه طرح نهایی یا کد موجود. اقدام فوری، بازبینی خواندنی معماری این مفاهیم است؛ هنوز implementation مجاز/درخواست‌شده نیست.
+Foundation مدل/Profile، Parameter Catalog، mapping، provenance و statusهای آن در Domain/Application موجود است؛ جزئیات در [بخش foundation دامنه](#foundation-فعلی-drive-model-و-parameter-catalog) و [architecture.md](architecture.md) آمده است. این foundation هنوز:
 
-1. **Drive Model / Profile** باید توصیف قابل‌استفادهٔ مجدد از یک مدل/سری دستگاه باشد؛ اطلاعات مدل نباید برای هر Drive فیزیکی تکرار شود.
-2. **Parameter Catalog** تعریف‌های قابل استفادهٔ مجدد پارامترها را بر اساس مدل نگه می‌دارد؛ مانند هویت پارامتر، نوع مقدار، واحد و قواعد معنایی. جزئیات و مرزبندی آن نیازمند design review است.
-3. **Protocol Register Mapping** نگاشت پارامتر مدل به رجیسترهای یک پروتکل را توصیف می‌کند؛ آدرس، نوع داده، ترتیب بایت، scale و decoding فقط پس از تعیین نیازها و منبع معتبر مشخص شود.
-4. **Acquisition Policy** باید از تعریف فیزیکی Device و از Parameter Catalog جدا باشد و مسئول تعیین این باشد که چه چیزی/با چه سیاستی خوانده شود. ساختار و مالکیت آن هنوز تأیید نشده است.
-5. **Collector** در مرحلهٔ آینده سیاست را اجرا می‌کند، از driver متناسب استفاده می‌کند و دریافت read-only، timestamp و quality را مدیریت می‌کند؛ اجرای آن هنوز وجود ندارد.
-6. **Historian** مسئول ذخیره و بازیابی Measurementهای زمانی است و باید از مسئولیت Collector و از دیتابیس پیکربندی متمایز بماند؛ هنوز طراحی/پیاده‌سازی نشده است.
+- در PostgreSQL نگهداری نمی‌شود و migration یا repository implementation ندارد؛
+- به Device فیزیکی متصل نشده و تنظیمات ارتباطی/Acquisition Policy ندارد؛
+- Modbus communication، decode اجراشونده، polling یا Collector ندارد؛
+- Measurement، Historian، alarm یا data quality pipeline ندارد؛
+- شامل register address یا mapping واقعیِ تأییدشدهٔ یک سازنده نیست.
 
-استراتژی تأییدشدهٔ مالک: datasheetهای سازنده منبع اصلی ساخت کاتالوگ و پوشش وسیع مدل‌ها باشند؛ سپس تعریف‌ها روی یک یا دو drive واقعی و پیکربندی‌های شبکهٔ متفاوت اعتبارسنجی شوند. هیچ register map مدل‌محور را از روی حدس یا شباهت مدل‌ها نسازید؛ مستند سازنده را بررسی و شواهد تأیید را ثبت کنید.
+Acquisition Policy باید مستقل از تعریف پارامتر و تنظیمات ارتباطی Device طراحی شود؛ مسئولیت Collector دریافت read-only است و Historian مسئولیت ذخیره‌سازی Measurement زمانی را دارد. هیچ‌کدام از این سه قابلیت در این foundation پیاده نشده‌اند.
+
+استراتژی تأییدشدهٔ مالک برای دادهٔ کاتالوگ: datasheetهای سازنده ابتدا پوشش وسیع مدل‌ها را فراهم کنند؛ سپس روی یک یا دو Drive واقعی و شبکه‌های متفاوت اعتبارسنجی انجام شود. register map یا ویژگی firmware را از روی حدس یا شباهت مدل‌ها نسازید.
 
 ## ۱۰. نقشهٔ راه سطح بالا
 
 ترتیب زیر پیشنهاد مرحله‌ای بر اساس وابستگی‌هاست؛ مراحل آینده تا تصویب scope قطعی نیستند:
 
-1. اکنون: **بازبینی خواندنی طراحی** برای Drive Model، Parameter Catalog، Protocol Register Mapping و Acquisition Policy؛ ثبت گزینه‌ها، مرزها، وابستگی‌ها و پرسش‌های باز؛ بدون تغییر کد.
-2. پس از تأیید طراحی: پیاده‌سازی حداقلی و تست‌شدهٔ مدل/profile و پارامترهای قابل استفادهٔ مجدد، با منبع datasheet.
-3. پس از توافق بر مدل‌ها: نگاشت رجیستر و decode/scaling مخصوص هر مدل و پروتکل؛ اعتبارسنجی با drive واقعی.
+1. اکنون: بازبینی و تأیید تغییرات محلی Domain/Application کاتالوگ؛ سپس طراحی جداگانهٔ persistence و قیود یکتایی/ارجاعی آن پیش از پیاده‌سازی Infrastructure و migration.
+2. پس از تأیید persistence design: repository/EF mapping و migration کاتالوگ و تست‌های PostgreSQL؛ بدون انتقال منطق دامنه به Infrastructure.
+3. فراهم‌کردن و ثبت datasheet provenance برای مدل‌های هدف؛ عدم افزودن دادهٔ فنی حدسی.
 4. طراحی/پیاده‌سازی Acquisition Policy و قرارداد Measurement/quality/timestamp؛ جدا از Profile و Device.
 5. Collector read-only و driver/simulator؛ ابتدا خطا، timeout و ایزولاسیون خرابی دستگاه‌ها.
 6. طراحی Historian متناسب با حجم، query و retention، مستقل از مسئولیت polling.
@@ -188,7 +219,7 @@ Localization فارسی/انگلیسی با RTL/LTR در [i18n](../src/VISION.We
 - مرزهای لایه‌ها و مدل ownership را حفظ کن؛ Domain را به EF/Infrastructure وابسته نکن.
 - کار را کوچک، قابل‌آزمون و قابل‌بازبینی نگه دار؛ اجرای تست مرتبط را با روش درست همان executable انجام بده.
 - نتیجهٔ build/test را فقط پس از مشاهدهٔ خروجی اجرا گزارش کن؛ تست‌کد را با تست اجراشده اشتباه نگیر.
-- تغییرات و تصمیم‌های پایدار را در مستندات/Git history به‌روزرسانی کن؛ اما در design review خواندنی هیچ فایلی را تغییر نده.
+- قواعد نگهداری مستندات در [Copilot instructions](../.github/copilot-instructions.md) را اجرا کن؛ اسناد باید با کد و Git جاری سازگار باشند.
 - قابلیت‌های deferred را بدون تأیید صریح پیاده نکن؛ به‌خصوص Modbus واقعی، Historian، cloud، licensing، synchronization و control.
 - پیش از تغییر schema، migration، حذف داده یا تصمیم معماری پرریسک، اثر و راه بازگشت را روشن کن و مجوز بگیر.
 - از نمایش یا ثبت secretها خودداری کن؛ فایل `.env` را نخوان مگر درخواست مستقیمی وجود داشته باشد و نیاز ایمنی آن روشن باشد.
@@ -198,7 +229,7 @@ Localization فارسی/انگلیسی با RTL/LTR در [i18n](../src/VISION.We
 
 1. ابتدا این سند، [وضعیت پیشرفت](progress.md)، [معماری جاری](architecture.md) و [دستورالعمل موجود Copilot](../.github/copilot-instructions.md) را بخوان.
 2. `git status --short --branch` و `git rev-parse HEAD` را بررسی کن؛ وضعیت این سندها ممکن است از زمان ثبت در progress تغییر کرده باشد.
-3. اقدام فعلی را در [progress.md](progress.md) بخوان: design review خواندنی، نه implementation.
-4. سورس Domain/Application را فقط به اندازهٔ پاسخ‌دادن به پرسش‌های طراحی هدفمند بررسی کن و شواهد را با مسیر فایل مشخص کن.
-5. خروجی را به «واقعیت فعلی»، «گزینهٔ طراحی»، «تصمیم نیازمند تأیید» و «ریسک/پرسش باز» تفکیک کن.
-6. هیچ کدی، migration یا فایل مستندی را تا زمان تأیید طراحی تغییر نده.
+3. اقدام جاری را در [progress.md](progress.md) بخوان: بازبینی foundation کاتالوگ و طراحی مرحلهٔ persistence، نه فرض‌کردن persistence موجود.
+4. اگر working tree دارای تغییرات catalog باشد، حفظشان را برگرداندن/بازنویسی‌کردن مقدم بدان؛ فقط Scope تأییدشده را تغییر بده.
+5. در کار پیاده‌سازی، تست‌های مرتبط را اجرا و نتیجه را ثبت کن؛ در کار مستندسازی، build/test اجرا نکن مگر درخواست شود.
+6. برای داده‌های Drive از datasheet معتبر استفاده و واقعیت موجود، تصمیم تثبیت‌شده و برنامهٔ آینده را صریحاً جدا کن.

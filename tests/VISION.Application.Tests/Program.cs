@@ -1,7 +1,9 @@
 using VISION.Application.Exceptions;
 using VISION.Application.Services;
 using VISION.Domain.Entities;
+using VISION.Domain.Enums;
 using VISION.Domain.Events;
+using VISION.Domain.ValueObjects;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
@@ -14,7 +16,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("relationship factory consistency", RelationshipFactoryConsistency),
     ("same identifier across entity types is allowed", SameIdentifierAcrossEntityTypesIsAllowed),
     ("invalid moves preserve domain state", InvalidMovesPreserveState),
-    ("valid moves preserve domain events", ValidMovesRaiseEvents)
+    ("valid moves preserve domain events", ValidMovesRaiseEvents),
+    ("catalog creation and duplicate identities", CatalogCreationAndDuplicateIdentities),
+    ("duplicate profile parameter association", DuplicateProfileParameterAssociation),
+    ("profile lifecycle restricts catalog changes", ProfileLifecycleRestrictsCatalogChanges),
+    ("register mapping provenance and firmware safety", RegisterMappingProvenanceAndFirmwareSafety)
 };
 
 var failures = 0;
@@ -242,6 +248,208 @@ static async Task ValidMovesRaiseEvents()
     Assert(equipmentEvent.PreviousLocationId == originalLocation.Id && equipmentEvent.NewLocationId == destination.Id, "Equipment event should describe the location change.");
 }
 
+static async Task CatalogCreationAndDuplicateIdentities()
+{
+    var fixture = new CatalogFixture();
+    var manufacturer = await fixture.Manufacturers.CreateAsync(" ACME ", "Acme Drives");
+    var model = await fixture.Models.CreateAsync(manufacturer.Id, " AX-100 ", "AX Series 100");
+    var profile = await fixture.Profiles.CreateAsync(model.Id, " 1.0 ");
+    var definition = await fixture.Parameters.CreateAsync(
+        " output.frequency ",
+        "Output frequency",
+        ParameterDataType.Decimal,
+        "Hz");
+
+    Assert(manufacturer.Code == "ACME" && model.Code == "AX-100", "Identity codes should be trimmed consistently.");
+    Assert(profile.Version == "1.0" && definition.Key == "output.frequency",
+        "Profile versions and parameter keys should be trimmed consistently.");
+    Assert(model.ManufacturerId == manufacturer.Id, "Model should belong to its manufacturer.");
+    Assert(profile.DriveModelId == model.Id && profile.Version == "1.0", "Profile should belong to the model and retain its version.");
+    Assert(definition.Key == "output.frequency", "Parameter definition should retain its stable key.");
+
+    await AssertThrowsAsync<InvalidBusinessOperationException>(() =>
+        fixture.Manufacturers.CreateAsync("ACME", "Duplicate manufacturer"));
+    await AssertThrowsAsync<InvalidBusinessOperationException>(() =>
+        fixture.Models.CreateAsync(manufacturer.Id, "AX-100", "Duplicate model"));
+    await AssertThrowsAsync<InvalidBusinessOperationException>(() =>
+        fixture.Profiles.CreateAsync(model.Id, "1.0"));
+    await AssertThrowsAsync<InvalidBusinessOperationException>(() =>
+        fixture.Parameters.CreateAsync("output.frequency", "Duplicate parameter", ParameterDataType.Decimal));
+    await AssertThrowsAsync<EntityNotFoundException>(() =>
+        fixture.Models.CreateAsync(Guid.NewGuid(), "UNKNOWN", "Unknown manufacturer"));
+
+    var caseVariant = await fixture.Manufacturers.CreateAsync("acme", "Lowercase Acme");
+    var caseVariantModel = await fixture.Models.CreateAsync(manufacturer.Id, "ax-100", "Lowercase AX Series");
+    var caseVariantProfile = await fixture.Profiles.CreateAsync(model.Id, "v1.0");
+    var caseVariantParameter = await fixture.Parameters.CreateAsync(
+        "Output.frequency",
+        "Output frequency variant",
+        ParameterDataType.Decimal,
+        "Hz");
+    Assert(
+        caseVariant.Code == "acme"
+            && caseVariantModel.Code == "ax-100"
+            && caseVariantProfile.Version == "v1.0"
+            && caseVariantParameter.Key == "Output.frequency",
+        "All catalog identities should preserve ordinal, case-sensitive semantics.");
+}
+
+static async Task DuplicateProfileParameterAssociation()
+{
+    var fixture = new CatalogFixture();
+    var seeded = await fixture.CreateProfileAndParameterAsync();
+    var saveCount = fixture.UnitOfWork.SaveCount;
+
+    await AssertThrowsAsync<InvalidBusinessOperationException>(() =>
+        fixture.Associations.AssociateAsync(seeded.Profile.Id, seeded.Definition.Id));
+
+    Assert(fixture.AssociationRepository.Items.Count == 1, "A parameter must not be associated twice with one profile.");
+    Assert(fixture.UnitOfWork.SaveCount == saveCount, "Duplicate associations must not be committed.");
+}
+
+static async Task ProfileLifecycleRestrictsCatalogChanges()
+{
+    var fixture = new CatalogFixture();
+    var seeded = await fixture.CreateProfileAndParameterAsync();
+    var mapping = await fixture.Mappings.CreateAsync(
+        seeded.Association.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1),
+        new FirmwareCompatibility(supportedVersions: ["1.0"]));
+
+    await fixture.Profiles.SubmitForReviewAsync(seeded.Profile.Id);
+    var saveCount = fixture.UnitOfWork.SaveCount;
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Profiles.MarkDocumentedAsync(
+            seeded.Profile.Id,
+            new DatasheetProvenance("DOC-100", "Rev B", "Page 42")));
+    Assert(seeded.Profile.Status == DriveProfileStatus.Review && fixture.UnitOfWork.SaveCount == saveCount,
+        "An incomplete profile must not transition or commit.");
+    await fixture.Profiles.ReturnToDraftAsync(seeded.Profile.Id);
+    await fixture.Mappings.MarkDocumentedAsync(
+        mapping.Id,
+        new DatasheetProvenance("DOC-100", "Rev B", "Page 42"));
+    await fixture.Profiles.SubmitForReviewAsync(seeded.Profile.Id);
+    await fixture.Profiles.MarkDocumentedAsync(
+        seeded.Profile.Id,
+        new DatasheetProvenance("DOC-100", "Rev B", "Page 42"));
+
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Mappings.UpdateDefinitionAsync(
+            mapping.Id,
+            new RegisterMappingDefinition(
+                RegisterMappingDefinition.ModbusTcpProtocol,
+                "40002",
+                RegisterRawDataType.Integer,
+                functionCode: 3,
+                registerCount: 1),
+            new FirmwareCompatibility(supportedVersions: ["1.0"])));
+
+    saveCount = fixture.UnitOfWork.SaveCount;
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Associations.UpdateModelMetadataAsync(
+            seeded.Association.Id,
+            1,
+            100,
+            null,
+            "updated"));
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Mappings.RejectAsync(mapping.Id, "Attempted post-release mutation."));
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Mappings.CreateAsync(
+            seeded.Association.Id,
+            new RegisterMappingDefinition(
+                RegisterMappingDefinition.ModbusTcpProtocol,
+                "40003",
+                RegisterRawDataType.Integer,
+                functionCode: 3,
+                registerCount: 1),
+            new FirmwareCompatibility(supportedVersions: ["1.0"])));
+
+    Assert(
+        seeded.Profile.Status == DriveProfileStatus.Documented
+            && !seeded.Profile.IsEditable
+            && mapping.Definition.Address == "40001"
+            && mapping.Status == RegisterMappingStatus.Documented
+            && seeded.Association.Notes is null
+            && fixture.UnitOfWork.SaveCount == saveCount,
+        "Public Application services must not mutate released profile content or commit changes.");
+}
+
+static async Task RegisterMappingProvenanceAndFirmwareSafety()
+{
+    var fixture = new CatalogFixture();
+    var seeded = await fixture.CreateProfileAndParameterAsync();
+    var mapping = await fixture.Mappings.CreateAsync(
+        seeded.Association.Id,
+        new RegisterMappingDefinition(
+            RegisterMappingDefinition.ModbusTcpProtocol,
+            "40001",
+            RegisterRawDataType.Integer,
+            functionCode: 3,
+            registerCount: 1,
+            isSigned: true,
+            scale: 1,
+            offset: 0),
+        new FirmwareCompatibility(
+            supportedVersions: ["1.2.0"],
+            manufacturerNote: "See supported firmware list."));
+
+    Assert(!mapping.FirmwareCompatibility.IsCompatibleWith(null), "Unknown firmware must not be compatible.");
+    Assert(mapping.Status == RegisterMappingStatus.Draft, "New mappings should remain drafts.");
+
+    var provenance = new DatasheetProvenance("DOC-100", "Rev B", "Page 42", "AX Series Manual", "Acme Drives");
+    await fixture.Mappings.MarkDocumentedAsync(mapping.Id, provenance);
+    Assert(mapping.DatasheetProvenance == provenance, "Mapping should preserve the source document reference.");
+    Assert(mapping.FirmwareCompatibility.IsCompatibleWith("1.2.0"), "Documented mapping should match an explicitly supported firmware.");
+    Assert(!mapping.FirmwareCompatibility.IsCompatibleWith("1.2.1"), "Unlisted firmware must not be compatible.");
+    Assert(!seeded.Profile.IsMappingEligibleForAcquisition(mapping.Id, "1.2.0"),
+        "Mappings in a draft profile must not be acquisition-eligible.");
+
+    var saveCount = fixture.UnitOfWork.SaveCount;
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Mappings.MarkHardwareVerifiedAsync(
+            mapping.Id,
+            new HardwareValidationEvidence(Guid.NewGuid(), "1.2.0", "Ethernet", DateTimeOffset.UtcNow)));
+    Assert(fixture.UnitOfWork.SaveCount == saveCount && mapping.Status == RegisterMappingStatus.Documented,
+        "Hardware evidence for another DriveModel must not be committed.");
+
+    var evidence = new HardwareValidationEvidence(
+        seeded.Profile.DriveModelId,
+        "1.2.0",
+        "Ethernet",
+        DateTimeOffset.UtcNow,
+        "TEST-RUN-1");
+    await fixture.Mappings.MarkHardwareVerifiedAsync(mapping.Id, evidence);
+    Assert(mapping.Status == RegisterMappingStatus.HardwareVerified, "Matching model and firmware evidence should verify the mapping.");
+
+    await fixture.Profiles.SubmitForReviewAsync(seeded.Profile.Id);
+    await fixture.Profiles.MarkDocumentedAsync(seeded.Profile.Id, provenance);
+    Assert(seeded.Profile.IsMappingEligibleForAcquisition(mapping.Id, "1.2.0"),
+        "A released mapping with explicitly compatible firmware should be eligible.");
+    Assert(!seeded.Profile.IsMappingEligibleForAcquisition(mapping.Id, null),
+        "Unknown firmware must not be acquisition-eligible.");
+    var invalidProfileEvidence = new HardwareValidationEvidence(
+        Guid.NewGuid(),
+        "1.2.0",
+        "Ethernet",
+        DateTimeOffset.UtcNow);
+    saveCount = fixture.UnitOfWork.SaveCount;
+    await AssertThrowsAsync<InvalidOperationException>(() =>
+        fixture.Profiles.MarkHardwareValidatedAsync(seeded.Profile.Id, invalidProfileEvidence));
+    Assert(fixture.UnitOfWork.SaveCount == saveCount
+        && seeded.Profile.Status == DriveProfileStatus.Documented,
+        "Profile hardware validation must reject evidence for another model.");
+
+    await fixture.Profiles.MarkHardwareValidatedAsync(seeded.Profile.Id, evidence);
+    Assert(seeded.Profile.Status == DriveProfileStatus.HardwareValidated, "Complete matching evidence should validate the profile.");
+    Assert(mapping.HardwareValidationEvidence == evidence, "Mapping should preserve hardware validation evidence.");
+}
+
 static async Task AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
 {
     try
@@ -293,6 +501,41 @@ sealed class Fixture
     }
 }
 
+sealed class CatalogFixture
+{
+    public FakeManufacturerRepository ManufacturerRepository { get; } = new();
+    public FakeDriveModelRepository ModelRepository { get; } = new();
+    public FakeDriveProfileRepository ProfileRepository { get; } = new();
+    public FakeParameterDefinitionRepository DefinitionRepository { get; } = new();
+    public FakeDriveProfileParameterRepository AssociationRepository { get; } = new();
+    public FakeRegisterMappingRepository MappingRepository { get; } = new();
+    public FakeUnitOfWork UnitOfWork { get; } = new();
+
+    public ManufacturerService Manufacturers => new(ManufacturerRepository, UnitOfWork);
+    public DriveModelService Models => new(ManufacturerRepository, ModelRepository, UnitOfWork);
+    public DriveProfileService Profiles => new(ModelRepository, ProfileRepository, UnitOfWork);
+    public ParameterCatalogService Parameters => new(DefinitionRepository, UnitOfWork);
+    public DriveProfileParameterService Associations =>
+        new(ProfileRepository, DefinitionRepository, AssociationRepository, UnitOfWork);
+    public RegisterMappingService Mappings =>
+        new(AssociationRepository, ProfileRepository, MappingRepository, UnitOfWork);
+
+    public async Task<(DriveProfile Profile, ParameterDefinition Definition, DriveProfileParameter Association)>
+        CreateProfileAndParameterAsync()
+    {
+        var manufacturer = await Manufacturers.CreateAsync("ACME", "Acme Drives");
+        var model = await Models.CreateAsync(manufacturer.Id, "AX-100", "AX Series 100");
+        var profile = await Profiles.CreateAsync(model.Id, "1.0");
+        var definition = await Parameters.CreateAsync(
+            "output.frequency",
+            "Output frequency",
+            ParameterDataType.Decimal,
+            "Hz");
+        var association = await Associations.AssociateAsync(profile.Id, definition.Id);
+        return (profile, definition, association);
+    }
+}
+
 sealed class FakeCustomerRepository : VISION.Application.Abstractions.Persistence.ICustomerRepository
 {
     public Dictionary<Guid, Customer> Items { get; } = new();
@@ -309,6 +552,185 @@ sealed class FakeCustomerRepository : VISION.Application.Abstractions.Persistenc
         cancellationToken.ThrowIfCancellationRequested();
         Items.TryGetValue(id, out var customer);
         return Task.FromResult(customer);
+    }
+}
+
+sealed class FakeManufacturerRepository : VISION.Application.Abstractions.Persistence.IManufacturerRepository
+{
+    public Dictionary<Guid, Manufacturer> Items { get; } = new();
+
+    public Task AddAsync(Manufacturer manufacturer, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(manufacturer.Id, manufacturer);
+        return Task.CompletedTask;
+    }
+
+    public Task<Manufacturer?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var manufacturer);
+        return Task.FromResult(manufacturer);
+    }
+
+    public Task<bool> ExistsByCodeAsync(
+        string code,
+        Guid? excludingId = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Items.Values.Any(item => item.Id != excludingId && item.Code == code));
+    }
+}
+
+sealed class FakeDriveModelRepository : VISION.Application.Abstractions.Persistence.IDriveModelRepository
+{
+    public Dictionary<Guid, DriveModel> Items { get; } = new();
+
+    public Task AddAsync(DriveModel driveModel, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(driveModel.Id, driveModel);
+        return Task.CompletedTask;
+    }
+
+    public Task<DriveModel?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var model);
+        return Task.FromResult(model);
+    }
+
+    public Task<bool> ExistsByManufacturerAndCodeAsync(
+        Guid manufacturerId,
+        string code,
+        Guid? excludingId = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Items.Values.Any(
+            item => item.Id != excludingId && item.ManufacturerId == manufacturerId && item.Code == code));
+    }
+}
+
+sealed class FakeDriveProfileRepository : VISION.Application.Abstractions.Persistence.IDriveProfileRepository
+{
+    public Dictionary<Guid, DriveProfile> Items { get; } = new();
+
+    public Task AddAsync(DriveProfile profile, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(profile.Id, profile);
+        return Task.CompletedTask;
+    }
+
+    public Task<DriveProfile?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var profile);
+        return Task.FromResult(profile);
+    }
+
+    public Task<bool> ExistsByModelAndVersionAsync(
+        Guid driveModelId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Items.Values.Any(
+            profile => profile.DriveModelId == driveModelId && profile.Version == version));
+    }
+}
+
+sealed class FakeParameterDefinitionRepository : VISION.Application.Abstractions.Persistence.IParameterDefinitionRepository
+{
+    public Dictionary<Guid, ParameterDefinition> Items { get; } = new();
+
+    public Task AddAsync(ParameterDefinition definition, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(definition.Id, definition);
+        return Task.CompletedTask;
+    }
+
+    public Task<ParameterDefinition?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var definition);
+        return Task.FromResult(definition);
+    }
+
+    public Task<bool> ExistsByKeyAsync(string key, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Items.Values.Any(definition => definition.Key == key));
+    }
+}
+
+sealed class FakeDriveProfileParameterRepository : VISION.Application.Abstractions.Persistence.IDriveProfileParameterRepository
+{
+    public Dictionary<Guid, DriveProfileParameter> Items { get; } = new();
+
+    public Task AddAsync(DriveProfileParameter association, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(association.Id, association);
+        return Task.CompletedTask;
+    }
+
+    public Task<DriveProfileParameter?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var association);
+        return Task.FromResult(association);
+    }
+
+    public Task<bool> ExistsAsync(
+        Guid driveProfileId,
+        Guid parameterDefinitionId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Items.Values.Any(
+            association => association.DriveProfileId == driveProfileId
+                && association.ParameterDefinitionId == parameterDefinitionId));
+    }
+
+    public Task<IReadOnlyList<DriveProfileParameter>> GetByProfileIdAsync(
+        Guid driveProfileId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<DriveProfileParameter>>(
+            Items.Values.Where(association => association.DriveProfileId == driveProfileId).ToArray());
+    }
+}
+
+sealed class FakeRegisterMappingRepository : VISION.Application.Abstractions.Persistence.IRegisterMappingRepository
+{
+    public Dictionary<Guid, RegisterMapping> Items { get; } = new();
+
+    public Task AddAsync(RegisterMapping mapping, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.Add(mapping.Id, mapping);
+        return Task.CompletedTask;
+    }
+
+    public Task<RegisterMapping?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Items.TryGetValue(id, out var mapping);
+        return Task.FromResult(mapping);
+    }
+
+    public Task<IReadOnlyList<RegisterMapping>> GetByProfileParameterIdAsync(
+        Guid driveProfileParameterId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<RegisterMapping>>(
+            Items.Values.Where(mapping => mapping.DriveProfileParameterId == driveProfileParameterId).ToArray());
     }
 }
 

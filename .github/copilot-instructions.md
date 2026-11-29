@@ -311,3 +311,15 @@ Maintain modularity without introducing unnecessary complexity.
 ---
 
 **VISION — Industrial Monitoring Platform**
+
+## Project Documentation Maintenance
+
+- After any meaningful change to architecture, Domain, Application, Infrastructure, API, Collector, or Frontend, update the related documentation in the same task.
+- Record settled architectural decisions in `docs/architecture.md`.
+- Keep `docs/project-context.md` aligned with the actual implementation, completed capabilities, layer responsibilities, and known limitations.
+- Keep `docs/progress.md` aligned with completed milestones, tests actually executed, current Git state, and the exact next step.
+- Report or record only test results that were actually run and observed.
+- Never describe planned, proposed, partial, or unpersisted functionality as completed.
+- Reconcile documentation with the code and actual Git state; preserve pre-existing user changes.
+- Do not defer relevant documentation changes until the end of a milestone; make them alongside the implementation change.
+- Documentation work must not be used to expand or alter code, architecture, or task scope.
