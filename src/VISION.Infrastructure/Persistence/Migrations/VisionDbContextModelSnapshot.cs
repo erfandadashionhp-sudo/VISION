@@ -157,6 +157,151 @@ namespace VISION.Infrastructure.Persistence.Migrations
                     b.ToTable("device_equipment_links", (string)null);
                 });
 
+            modelBuilder.Entity("VISION.Domain.Entities.DriveModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ManufacturerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manufacturer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_drive_models");
+
+                    b.HasIndex("ManufacturerId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_drive_models_manufacturer_code");
+
+                    b.ToTable("drive_models", (string)null);
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocumentationProvenance")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("documentation_provenance");
+
+                    b.Property<Guid>("DriveModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("drive_model_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValidationEvidence")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("validation_evidence");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_drive_profiles");
+
+                    b.HasIndex("DriveModelId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_drive_profiles_model_version");
+
+                    b.ToTable("drive_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfileParameter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DriveProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("drive_profile_id");
+
+                    b.Property<decimal?>("MaximumEngineeringValue")
+                        .HasColumnType("numeric")
+                        .HasColumnName("maximum_engineering_value");
+
+                    b.Property<decimal?>("MinimumEngineeringValue")
+                        .HasColumnType("numeric")
+                        .HasColumnName("minimum_engineering_value");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("ParameterDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parameter_definition_id");
+
+                    b.Property<string>("SupportedEnumerationCodes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("supported_enumeration_codes");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("_dataType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("parameter_data_type");
+
+                    b.Property<string>("_definedEnumerationCodes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("defined_enumeration_codes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_drive_profile_parameters");
+
+                    b.HasIndex("ParameterDefinitionId");
+
+                    b.HasIndex("DriveProfileId", "ParameterDefinitionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_drive_profile_parameters_profile_definition");
+
+                    b.ToTable("drive_profile_parameters", (string)null);
+                });
+
             modelBuilder.Entity("VISION.Domain.Entities.Equipment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -303,6 +448,145 @@ namespace VISION.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VISION.Domain.Entities.Manufacturer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_manufacturers");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_manufacturers_code");
+
+                    b.ToTable("manufacturers", (string)null);
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.ParameterDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DataType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("data_type");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EngineeringUnit")
+                        .HasColumnType("text")
+                        .HasColumnName("engineering_unit");
+
+                    b.Property<string>("EnumerationOptions")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("enumeration_options");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_parameter_definitions");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_parameter_definitions_key");
+
+                    b.ToTable("parameter_definitions", (string)null);
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.RegisterMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DatasheetProvenance")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("datasheet_provenance");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("definition");
+
+                    b.Property<Guid>("DriveProfileParameterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("drive_profile_parameter_id");
+
+                    b.Property<string>("FirmwareCompatibility")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("firmware_compatibility");
+
+                    b.Property<string>("HardwareValidationEvidence")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("hardware_validation_evidence");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_register_mappings");
+
+                    b.HasIndex("DriveProfileParameterId");
+
+                    b.ToTable("register_mappings", (string)null);
+                });
+
             modelBuilder.Entity("VISION.Domain.Entities.Device", b =>
                 {
                     b.HasOne("VISION.Domain.Entities.Factory", null)
@@ -345,6 +629,43 @@ namespace VISION.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_device_equipment_links_equipment_same_factory");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveModel", b =>
+                {
+                    b.HasOne("VISION.Domain.Entities.Manufacturer", null)
+                        .WithMany()
+                        .HasForeignKey("ManufacturerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_drive_models_manufacturers_manufacturer_id");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfile", b =>
+                {
+                    b.HasOne("VISION.Domain.Entities.DriveModel", null)
+                        .WithMany()
+                        .HasForeignKey("DriveModelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_drive_profiles_drive_models_drive_model_id");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfileParameter", b =>
+                {
+                    b.HasOne("VISION.Domain.Entities.DriveProfile", null)
+                        .WithMany("Parameters")
+                        .HasForeignKey("DriveProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_drive_profile_parameters_drive_profiles_profile_id");
+
+                    b.HasOne("VISION.Domain.Entities.ParameterDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ParameterDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_drive_profile_parameters_parameter_definitions_definition_id");
                 });
 
             modelBuilder.Entity("VISION.Domain.Entities.Equipment", b =>
@@ -390,6 +711,26 @@ namespace VISION.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "FactoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_locations_parent_same_factory");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.RegisterMapping", b =>
+                {
+                    b.HasOne("VISION.Domain.Entities.DriveProfileParameter", null)
+                        .WithMany("Mappings")
+                        .HasForeignKey("DriveProfileParameterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_register_mappings_drive_profile_parameters_parameter_id");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfile", b =>
+                {
+                    b.Navigation("Parameters");
+                });
+
+            modelBuilder.Entity("VISION.Domain.Entities.DriveProfileParameter", b =>
+                {
+                    b.Navigation("Mappings");
                 });
 #pragma warning restore 612, 618
         }

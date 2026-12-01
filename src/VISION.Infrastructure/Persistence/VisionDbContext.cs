@@ -13,6 +13,12 @@ public sealed class VisionDbContext(DbContextOptions<VisionDbContext> options)
     public DbSet<Equipment> Equipment => Set<Equipment>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<DeviceEquipmentLink> DeviceEquipmentLinks => Set<DeviceEquipmentLink>();
+    public DbSet<Manufacturer> Manufacturers => Set<Manufacturer>();
+    public DbSet<DriveModel> DriveModels => Set<DriveModel>();
+    public DbSet<ParameterDefinition> ParameterDefinitions => Set<ParameterDefinition>();
+    public DbSet<DriveProfile> DriveProfiles => Set<DriveProfile>();
+    public DbSet<DriveProfileParameter> DriveProfileParameters => Set<DriveProfileParameter>();
+    public DbSet<RegisterMapping> RegisterMappings => Set<RegisterMapping>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -22,6 +22,12 @@ public static class DependencyInjection
         services.AddScoped<IEquipmentRepository, EquipmentRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<IDeviceEquipmentLinkRepository, DeviceEquipmentLinkRepository>();
+        services.AddScoped<IManufacturerRepository, ManufacturerRepository>();
+        services.AddScoped<IDriveModelRepository, DriveModelRepository>();
+        services.AddScoped<IParameterDefinitionRepository, ParameterDefinitionRepository>();
+        services.AddScoped<IDriveProfileRepository, DriveProfileRepository>();
+        services.AddScoped<IDriveProfileParameterRepository, DriveProfileParameterRepository>();
+        services.AddScoped<IRegisterMappingRepository, RegisterMappingRepository>();
         services.AddScoped<CustomerService>();
         services.AddScoped<FactoryService>();
         services.AddScoped<LocationService>();

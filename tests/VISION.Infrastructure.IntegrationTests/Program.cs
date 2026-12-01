@@ -6,6 +6,8 @@ using VISION.Application.Abstractions.Persistence;
 using VISION.Application.Exceptions;
 using VISION.Application.Services;
 using VISION.Domain.Entities;
+using VISION.Domain.Enums;
+using VISION.Domain.ValueObjects;
 using VISION.Infrastructure;
 using VISION.Infrastructure.Persistence;
 
@@ -39,7 +41,10 @@ try
             ("unique constraints", UniqueConstraints),
             ("foreign-key restrictions and cross-factory integrity", ForeignKeyIntegrity),
             ("transaction rollback", TransactionRollback),
-            ("cross-customer relationship isolation", CrossCustomerIsolation)
+            ("cross-customer relationship isolation", CrossCustomerIsolation),
+            ("drive catalog persistence and JSONB round-trip", DriveCatalogPersistenceAndJsonbRoundTrip),
+            ("catalog repositories persistence and identity queries", CatalogRepositoriesPersistenceAndIdentityQueries),
+            ("drive profile aggregate repositories persistence and queries", DriveProfileAggregateRepositoriesPersistenceAndQueries)
         };
 
         var failures = 0;
@@ -349,6 +354,325 @@ static async Task CrossCustomerIsolation(IServiceProvider services)
         "Customer B must only retrieve its own factories.");
     Assert(!await provider.GetRequiredService<IDeviceEquipmentLinkRepository>()
         .ExistsAsync(device.Id, equipment.Id), "Cross-customer relationship must not be persisted.");
+}
+
+static async Task DriveCatalogPersistenceAndJsonbRoundTrip(IServiceProvider services)
+{
+    var suffix = Guid.NewGuid().ToString("N");
+    var manufacturer = new Manufacturer($"TEST-{suffix}", "Integration Test Manufacturer");
+    var driveModel = new DriveModel(manufacturer.Id, $"MODEL-{suffix}", "Integration Test Model");
+    var parameterDefinition = new ParameterDefinition(
+        $"test.state.{suffix}",
+        "Test state",
+        ParameterDataType.Enumeration,
+        enumerationOptions:
+        [
+            new ParameterEnumOption("stopped", "Stopped"),
+            new ParameterEnumOption("running", "Running")
+        ]);
+    var profile = new DriveProfile(driveModel.Id, "test-profile-v1");
+    var association = profile.AddParameter(
+        parameterDefinition,
+        supportedEnumerationCodes: ["stopped", "running"]);
+    var mappingDefinition = new RegisterMappingDefinition(
+        RegisterMappingDefinition.ModbusTcpProtocol,
+        $"test-address-{suffix}",
+        RegisterRawDataType.Enumeration,
+        functionCode: 3,
+        registerCount: 1,
+        enumerationValueMappings:
+        [
+            new RegisterEnumValueMapping("test-raw-stopped", "stopped"),
+            new RegisterEnumValueMapping("test-raw-running", "running")
+        ]);
+    var firmwareCompatibility = new FirmwareCompatibility(
+        ["test-fw-1"],
+        manufacturerNote: "Synthetic integration-test value.");
+    var mapping = profile.AddRegisterMapping(
+        association.Id,
+        mappingDefinition,
+        firmwareCompatibility);
+    var provenance = new DatasheetProvenance(
+        $"TEST-DOCUMENT-{suffix}",
+        "Test Revision",
+        "Test Section",
+        "Synthetic Integration Test Document",
+        "VISION Integration Tests");
+    profile.MarkRegisterMappingDocumented(mapping.Id, provenance);
+
+    var currentTime = DateTimeOffset.UtcNow;
+    var validatedAt = new DateTimeOffset(
+        currentTime.Ticks - currentTime.Ticks % 10,
+        TimeSpan.Zero);
+    var hardwareEvidence = new HardwareValidationEvidence(
+        driveModel.Id,
+        "test-fw-1",
+        "Synthetic test transport",
+        validatedAt,
+        $"TEST-EVIDENCE-{suffix}");
+    profile.MarkRegisterMappingHardwareVerified(mapping.Id, hardwareEvidence);
+    profile.SubmitForReview();
+    profile.MarkDocumented(provenance);
+    profile.MarkHardwareValidated(hardwareEvidence);
+
+    await using var scope = services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<VisionDbContext>();
+    await db.Manufacturers.AddAsync(manufacturer);
+    await db.DriveModels.AddAsync(driveModel);
+    await db.ParameterDefinitions.AddAsync(parameterDefinition);
+    await db.DriveProfiles.AddAsync(profile);
+    await db.SaveChangesAsync();
+
+    db.ChangeTracker.Clear();
+
+    var persistedManufacturer = await db.Manufacturers.SingleAsync(item => item.Id == manufacturer.Id);
+    var persistedModel = await db.DriveModels.SingleAsync(item => item.Id == driveModel.Id);
+    var persistedDefinition = await db.ParameterDefinitions.SingleAsync(item => item.Id == parameterDefinition.Id);
+    var persistedProfile = await db.DriveProfiles
+        .Include(item => item.Parameters)
+        .ThenInclude(item => item.Mappings)
+        .SingleAsync(item => item.Id == profile.Id);
+    var persistedAssociation = persistedProfile.Parameters.Single();
+    var persistedMapping = persistedAssociation.Mappings.Single();
+
+    Assert(persistedManufacturer.Code == manufacturer.Code, "Manufacturer should persist and be retrievable.");
+    Assert(
+        persistedModel.ManufacturerId == manufacturer.Id && persistedModel.Code == driveModel.Code,
+        "DriveModel and its Manufacturer reference should persist.");
+    Assert(
+        persistedDefinition.DataType == ParameterDataType.Enumeration
+            && persistedDefinition.EnumerationOptions.SequenceEqual(parameterDefinition.EnumerationOptions),
+        "Enumeration options should survive the JSONB round-trip.");
+    Assert(
+        persistedAssociation.ParameterDefinitionId == parameterDefinition.Id
+            && persistedAssociation.SupportedEnumerationCodes.SequenceEqual(["stopped", "running"]),
+        "Profile parameter association and supported enumeration codes should persist.");
+    Assert(
+        persistedMapping.Definition.Protocol == mappingDefinition.Protocol
+            && persistedMapping.Definition.Address == mappingDefinition.Address
+            && persistedMapping.Definition.RawDataType == mappingDefinition.RawDataType
+            && persistedMapping.Definition.FunctionCode == mappingDefinition.FunctionCode
+            && persistedMapping.Definition.RegisterCount == mappingDefinition.RegisterCount
+            && persistedMapping.Definition.EnumerationValueMappings.SequenceEqual(
+                mappingDefinition.EnumerationValueMappings),
+        "RegisterMappingDefinition and its enumeration value mapping should survive the JSONB round-trip.");
+    Assert(
+        persistedMapping.FirmwareCompatibility.SupportedVersions.SequenceEqual(["test-fw-1"])
+            && persistedMapping.FirmwareCompatibility.ManufacturerNote == firmwareCompatibility.ManufacturerNote,
+        "Firmware compatibility should survive the JSONB round-trip.");
+    Assert(
+        persistedMapping.DatasheetProvenance == provenance
+            && persistedProfile.DocumentationProvenance == provenance,
+        "Mapping and profile datasheet provenance should survive the JSONB round-trip.");
+    Assert(
+        persistedMapping.HardwareValidationEvidence == hardwareEvidence
+            && persistedProfile.ValidationEvidence == hardwareEvidence,
+        "Mapping and profile hardware evidence should survive the JSONB round-trip.");
+    Assert(
+        persistedProfile.Status == DriveProfileStatus.HardwareValidated
+            && persistedMapping.Status == RegisterMappingStatus.HardwareVerified,
+        "Final profile and mapping lifecycle statuses should persist.");
+}
+
+static async Task CatalogRepositoriesPersistenceAndIdentityQueries(IServiceProvider services)
+{
+    var suffix = Guid.NewGuid().ToString("N");
+    var manufacturerCode = $"MFR-{suffix}";
+    var modelCode = $"MODEL-{suffix}";
+    var parameterKey = $"test.repository.{suffix}";
+
+    await using var scope = services.CreateAsyncScope();
+    var provider = scope.ServiceProvider;
+    var manufacturers = provider.GetRequiredService<IManufacturerRepository>();
+    var models = provider.GetRequiredService<IDriveModelRepository>();
+    var definitions = provider.GetRequiredService<IParameterDefinitionRepository>();
+    var unitOfWork = provider.GetRequiredService<IUnitOfWork>();
+
+    var manufacturer = new Manufacturer($"  {manufacturerCode}  ", "Repository Test Manufacturer");
+    var otherManufacturer = new Manufacturer($"OTHER-{suffix}", "Other Repository Test Manufacturer");
+    var model = new DriveModel(manufacturer.Id, $"  {modelCode}  ", "Repository Test Model");
+    var sameCodeForOtherManufacturer = new DriveModel(
+        otherManufacturer.Id,
+        modelCode,
+        "Same Code Under Other Manufacturer");
+    var definition = new ParameterDefinition(
+        $"  {parameterKey}  ",
+        "Repository Test Parameter",
+        ParameterDataType.Decimal,
+        engineeringUnit: "rpm");
+
+    await manufacturers.AddAsync(manufacturer);
+    await manufacturers.AddAsync(otherManufacturer);
+    await models.AddAsync(model);
+    await models.AddAsync(sameCodeForOtherManufacturer);
+    await definitions.AddAsync(definition);
+    await unitOfWork.SaveChangesAsync();
+
+    provider.GetRequiredService<VisionDbContext>().ChangeTracker.Clear();
+
+    Assert(
+        (await manufacturers.GetByIdAsync(manufacturer.Id))?.Code == manufacturerCode,
+        "Manufacturer repository should retrieve persisted entities.");
+    Assert(
+        (await models.GetByIdAsync(model.Id))?.Code == modelCode,
+        "Drive model repository should retrieve persisted entities.");
+    Assert(
+        (await definitions.GetByIdAsync(definition.Id))?.Key == parameterKey,
+        "Parameter definition repository should retrieve persisted entities.");
+
+    Assert(
+        await manufacturers.ExistsByCodeAsync($"  {manufacturerCode}  "),
+        "Manufacturer existence checks should match the Domain's trimmed code identity.");
+    Assert(
+        !await manufacturers.ExistsByCodeAsync(manufacturerCode, manufacturer.Id),
+        "Manufacturer existence checks should exclude the requested entity ID.");
+    Assert(
+        await manufacturers.ExistsByCodeAsync(manufacturerCode, Guid.NewGuid()),
+        "Manufacturer existence checks should retain matches when excluding a different ID.");
+    Assert(
+        !await manufacturers.ExistsByCodeAsync($"MISSING-{suffix}"),
+        "Manufacturer existence checks should return false for unknown codes.");
+
+    Assert(
+        await models.ExistsByManufacturerAndCodeAsync(manufacturer.Id, $"  {modelCode}  "),
+        "Drive model existence checks should match the manufacturer and normalized code.");
+    Assert(
+        !await models.ExistsByManufacturerAndCodeAsync(manufacturer.Id, modelCode, model.Id),
+        "Drive model existence checks should exclude the requested entity ID.");
+    Assert(
+        await models.ExistsByManufacturerAndCodeAsync(manufacturer.Id, modelCode, Guid.NewGuid()),
+        "Drive model existence checks should retain matches when excluding a different ID.");
+    Assert(
+        await models.ExistsByManufacturerAndCodeAsync(otherManufacturer.Id, modelCode),
+        "Drive model codes should be scoped to their manufacturer.");
+    Assert(
+        !await models.ExistsByManufacturerAndCodeAsync(Guid.NewGuid(), modelCode),
+        "Drive model existence checks should return false for a different manufacturer.");
+    Assert(
+        !await models.ExistsByManufacturerAndCodeAsync(manufacturer.Id, $"MISSING-{suffix}"),
+        "Drive model existence checks should return false for unknown codes.");
+
+    Assert(
+        await definitions.ExistsByKeyAsync($"  {parameterKey}  "),
+        "Parameter key existence checks should match the Domain's trimmed key identity.");
+    Assert(
+        !await definitions.ExistsByKeyAsync($"missing.{suffix}"),
+        "Parameter key existence checks should return false for unknown keys.");
+}
+
+static async Task DriveProfileAggregateRepositoriesPersistenceAndQueries(IServiceProvider services)
+{
+    var suffix = Guid.NewGuid().ToString("N");
+    await using var scope = services.CreateAsyncScope();
+    var provider = scope.ServiceProvider;
+    var db = provider.GetRequiredService<VisionDbContext>();
+    var unitOfWork = provider.GetRequiredService<IUnitOfWork>();
+    var profiles = provider.GetRequiredService<IDriveProfileRepository>();
+    var associations = provider.GetRequiredService<IDriveProfileParameterRepository>();
+    var mappings = provider.GetRequiredService<IRegisterMappingRepository>();
+
+    var manufacturer = new Manufacturer($"PROFILE-MFR-{suffix}", "Profile Repository Manufacturer");
+    var model = new DriveModel(manufacturer.Id, $"PROFILE-MODEL-{suffix}", "Profile Repository Model");
+    var definition = new ParameterDefinition(
+        $"test.profile.{suffix}",
+        "Profile Repository Parameter",
+        ParameterDataType.Decimal,
+        engineeringUnit: "rpm");
+    await db.Manufacturers.AddAsync(manufacturer);
+    await db.DriveModels.AddAsync(model);
+    await db.ParameterDefinitions.AddAsync(definition);
+    await unitOfWork.SaveChangesAsync();
+
+    var profile = new DriveProfile(model.Id, $"  profile-{suffix}  ");
+    var otherProfile = new DriveProfile(model.Id, $"other-profile-{suffix}");
+    await profiles.AddAsync(profile);
+    await profiles.AddAsync(otherProfile);
+    await unitOfWork.SaveChangesAsync();
+
+    var association = profile.AddParameter(definition);
+    var otherAssociation = otherProfile.AddParameter(definition);
+    await associations.AddAsync(association);
+    await associations.AddAsync(otherAssociation);
+    await unitOfWork.SaveChangesAsync();
+
+    var mappingDefinition = new RegisterMappingDefinition(
+        RegisterMappingDefinition.ModbusTcpProtocol,
+        $"profile-address-{suffix}",
+        RegisterRawDataType.Integer,
+        functionCode: 3,
+        registerCount: 1);
+    var firmwareCompatibility = new FirmwareCompatibility(["profile-fw-1"]);
+    var mapping = profile.AddRegisterMapping(association.Id, mappingDefinition, firmwareCompatibility);
+    var otherMapping = otherProfile.AddRegisterMapping(
+        otherAssociation.Id,
+        mappingDefinition,
+        firmwareCompatibility);
+    await mappings.AddAsync(mapping);
+    await mappings.AddAsync(otherMapping);
+    await unitOfWork.SaveChangesAsync();
+
+    Assert(
+        await profiles.ExistsByModelAndVersionAsync(model.Id, $" profile-{suffix} "),
+        "Drive profile existence should match model ID and the normalized version.");
+    Assert(
+        !await profiles.ExistsByModelAndVersionAsync(Guid.NewGuid(), $"profile-{suffix}"),
+        "Drive profile existence should be scoped to the DriveModel.");
+    Assert(
+        !await profiles.ExistsByModelAndVersionAsync(model.Id, $"missing-{suffix}"),
+        "Drive profile existence should return false for an unknown version.");
+    Assert(
+        await associations.ExistsAsync(profile.Id, definition.Id),
+        "Profile parameter existence should match both profile and definition IDs.");
+    Assert(
+        !await associations.ExistsAsync(otherProfile.Id, Guid.NewGuid()),
+        "Profile parameter existence should return false for a different definition ID.");
+
+    var profileAssociations = await associations.GetByProfileIdAsync(profile.Id);
+    var otherProfileAssociations = await associations.GetByProfileIdAsync(otherProfile.Id);
+    Assert(
+        profileAssociations.Count == 1 && profileAssociations.Single().Id == association.Id,
+        "Profile parameter collection query should return only associations owned by that profile.");
+    Assert(
+        otherProfileAssociations.Count == 1 && otherProfileAssociations.Single().Id == otherAssociation.Id,
+        "Profile parameter collection query should filter by the requested profile ID.");
+
+    var profileMappings = await mappings.GetByProfileParameterIdAsync(association.Id);
+    var otherProfileMappings = await mappings.GetByProfileParameterIdAsync(otherAssociation.Id);
+    Assert(
+        profileMappings.Count == 1 && profileMappings.Single().Id == mapping.Id,
+        "Register mapping collection query should return mappings for the requested profile parameter.");
+    Assert(
+        otherProfileMappings.Count == 1 && otherProfileMappings.Single().Id == otherMapping.Id,
+        "Register mapping collection query should filter by the requested profile parameter ID.");
+
+    db.ChangeTracker.Clear();
+
+    var persistedProfile = await profiles.GetByIdAsync(profile.Id)
+        ?? throw new InvalidOperationException("Drive profile repository should retrieve by ID.");
+    var persistedAssociation = await associations.GetByIdAsync(association.Id);
+    var persistedMapping = await mappings.GetByIdAsync(mapping.Id);
+    Assert(persistedAssociation?.DriveProfileId == profile.Id, "Profile parameter repository should retrieve by ID.");
+    Assert(persistedMapping?.DriveProfileParameterId == association.Id, "Register mapping repository should retrieve by ID.");
+    Assert(
+        persistedProfile.Parameters.Count == 1
+            && persistedProfile.Parameters.Single().Id == association.Id
+            && persistedProfile.Parameters.Single().Mappings.Count == 1
+            && persistedProfile.Parameters.Single().Mappings.Single().Id == mapping.Id,
+        "Drive profile GetByIdAsync should eagerly load Parameters and their Mappings.");
+
+    persistedProfile.UpdateParameterMetadata(
+        association.Id,
+        minimumEngineeringValue: 0,
+        maximumEngineeringValue: 100,
+        supportedEnumerationCodes: null,
+        notes: "Loaded aggregate lookup");
+    persistedProfile.UpdateRegisterMappingDefinition(mapping.Id, mappingDefinition, firmwareCompatibility);
+    Assert(
+        persistedProfile.Parameters.Single().Notes == "Loaded aggregate lookup",
+        "Loaded aggregate should find and update its nested parameter through the Domain API.");
+    Assert(
+        persistedProfile.Parameters.Single().Mappings.Single().Definition.Address == mappingDefinition.Address,
+        "Loaded aggregate should find its nested mapping through the Domain API.");
 }
 
 static async Task AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
